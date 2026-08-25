@@ -1,0 +1,79 @@
+"""Transaction-layer schemas: delegated policies, proposed actions, results."""
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+from app.core.text import singularize
+
+
+class DelegatedPolicy(BaseModel):
+    """What the buyer agent is allowed to spend, decided by a human/delegator.
+
+    Persisted per session/user as DelegatedPolicyModel; `id` is that row's
+    key so the controller can enforce the transaction cap under a row lock.
+    """
+
+    id: str
+    max_transaction_amount: float = Field(gt=0)
+    allowed_categories: list[str] = []
+    allowed_merchant_verified_only: bool = True
+    max_transactions: int = Field(default=1, ge=1)
+    expires_at: datetime
+
+    def category_allowed(self, category: str) -> bool:
+        """Empty allowlist means unrestricted; comparison is singularized."""
+        wanted = singularize(category)
+        return any(singularize(c) == wanted for c in self.allowed_categories)
+
+
+class ProposedAction(BaseModel):
+    """What the AI buyer WANTS to do -- produced by optimizer/ai_buyer.
+
+    Carries no authority: it cannot move money, only ask. `variant_id` and
+    `product_id` are required by the controller's inventory reservation step
+    even though authorization itself only needs amount/category/merchant.
+    """
+
+    variant_id: str
+    product_id: str
+    amount: float = Field(gt=0)
+    category: str
+    merchant_id: str
+    merchant_verified: bool
+
+
+class AuthorizationResult(BaseModel):
+    """Outcome of the single place a money-moving decision is finalized."""
+
+    authorized: bool
+    reason: str
+    failed_rule: Literal[
+        "expired",
+        "category_not_allowed",
+        "merchant_not_verified",
+        "amount_exceeds_limit",
+        "transaction_limit_reached",
+        "unknown_policy",
+    ] | None = None
+
+    @property
+    def detail(self) -> dict[str, Any]:
+        return {"authorized": self.authorized, "reason": self.reason, "failed_rule": self.failed_rule}
+
+
+class TransactionResult(BaseModel):
+    status: Literal["blocked", "out_of_stock", "reserved"]
+    authorization: AuthorizationResult
+    message: str
+
+    @property
+    def ok(self) -> bool:
+        return self.status == "reserved"
+
+    @field_validator("message")
+    @classmethod
+    def _message_clean(cls, v: str) -> str:
+        # Demo surface: never leak tracebacks or driver errors into messages.
+        return v.strip() or "no additional detail"
