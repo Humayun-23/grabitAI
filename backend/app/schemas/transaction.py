@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.core.text import singularize
+from app.services.taxonomy import categories_match
 
 
 class DelegatedPolicy(BaseModel):
@@ -23,9 +23,10 @@ class DelegatedPolicy(BaseModel):
     expires_at: datetime
 
     def category_allowed(self, category: str) -> bool:
-        """Empty allowlist means unrestricted; comparison is singularized."""
-        wanted = singularize(category)
-        return any(singularize(c) == wanted for c in self.allowed_categories)
+        """Empty allowlist means unrestricted; comparison is canonical."""
+        if not self.allowed_categories:
+            return True
+        return any(categories_match(category, allowed) for allowed in self.allowed_categories)
 
 
 class ProposedAction(BaseModel):

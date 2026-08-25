@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>grabitAI — Live decision trace</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #111823;
+    --line: #1e2937;
+    --text: #dbe4ee;
+    --muted: #7d8da1;
+    --ok: #22c55e;
+    --bad: #ef4444;
+    --accent: #4ea1ff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  header {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 22px; border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; background: var(--bg); z-index: 5;
+  }
+  header h1 { font-size: 16px; font-weight: 650; margin: 0; letter-spacing: .2px; }
+  header h1 span { color: var(--muted); font-weight: 400; }
+  #session {
+    flex: 0 1 340px; background: var(--panel); border: 1px solid var(--line);
+    color: var(--text); border-radius: 8px; padding: 8px 12px; font-family: var(--mono); font-size: 13px;
+  }
+  #session:focus { outline: none; border-color: var(--accent); }
+  #connect {
+    background: var(--accent); border: none; color: #04121f; font-weight: 650;
+    padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 13px;
+  }
+  #connect:hover { filter: brightness(1.08); }
+  #state { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  #state .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  #state.live .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  #state.live { color: var(--ok); }
+  #state.reconnecting { color: #f59e0b; }
+  #state.reconnecting .dot { background: #f59e0b; }
+
+  main { max-width: 900px; margin: 26px auto 60px; padding: 0 22px; }
+  #empty { color: var(--muted); text-align: center; margin-top: 90px; font-size: 14px; }
+  #empty code { font-family: var(--mono); background: var(--panel); padding: 2px 6px; border-radius: 5px; }
+
+  ol#timeline { list-style: none; margin: 0; padding: 0 0 0 26px; position: relative; }
+  ol#timeline::before {
+    content: ""; position: absolute; left: 8px; top: 6px; bottom: 6px;
+    width: 2px; background: var(--line);
+  }
+  li.event { position: relative; margin-bottom: 10px; animation: arrive .18s ease-out; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; } }
+  li.event::before {
+    content: ""; position: absolute; left: -24px; top: 17px;
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--bg); border: 2px solid var(--muted);
+  }
+  li.event.ok::before { border-color: var(--ok); }
+  li.event.blocked::before, li.event.failed::before { border-color: var(--bad); }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-left-width: 3px;
+    border-radius: 10px; cursor: pointer; overflow: hidden;
+  }
+  li.event.ok .card { border-left-color: var(--ok); }
+  li.event.blocked .card, li.event.failed .card { border-left-color: var(--bad); }
+  .card:hover { border-color: #2c3c50; border-left-color: inherit; }
+
+  .row { display: flex; align-items: baseline; gap: 12px; padding: 11px 16px; }
+  time { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: 0 0 66px; }
+  .step {
+    font-family: var(--mono); font-size: 12.5px; font-weight: 600;
+    color: var(--accent); background: rgba(78,161,255,.1);
+    padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+  }
+  .seq {
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    flex: 0 0 auto; min-width: 24px; text-align: right;
+  }
+  .status {
+    font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase;
+    flex: 0 0 auto;
+  }
+  li.event.ok .status { color: var(--ok); }
+  li.event.blocked .status, li.event.failed .status { color: var(--bad); }
+  .summary { flex: 1; min-width: 0; font-size: 14px; }
+  .chev { color: var(--muted); font-size: 11px; transition: transform .12s; }
+  li.event.open .chev { transform: rotate(90deg); }
+
+  pre.detail {
+    display: none; margin: 0; padding: 12px 18px 15px 94px;
+    border-top: 1px solid var(--line); background: rgba(0,0,0,.25);
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.55;
+    color: #a9bdd4; white-space: pre-wrap; word-break: break-word;
+  }
+  li.event.open pre.detail { display: block; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>grabitAI <span>/ live decision trace</span></h1>
+  <input id="session" placeholder="session_id" spellcheck="false" autocomplete="off">
+  <button id="connect">Connect</button>
+  <div id="state"><span class="dot"></span><span id="state-text">disconnected</span></div>
+</header>
+
+<main>
+  <p id="empty">Enter a session id (or open this page as <code>?session=&lt;id&gt;</code>) and connect.</p>
+  <ol id="timeline"></ol>
+</main>
+
+<script>
+(() => {
+  const wsScheme = location.protocol === "https:" ? "wss" : "ws";
+  const $ = (id) => document.getElementById(id);
+  const input = $("session"), button = $("connect"),
+        timeline = $("timeline"), empty = $("empty"), state = $("state");
+
+  let ws = null, retryMs = 1000, wantConnected = false;
+
+  // ---- state pill ---------------------------------------------------------
+  function setState(mode, text) {
+    state.className = mode === "live" ? "live" : mode;
+    $("state-text").textContent = text;
+  }
+
+  // ---- rendering ----------------------------------------------------------
+  function render(ev) {
+    empty.style.display = "none";
+    const li = document.createElement("li");
+    li.className = `event ${ev.status || "ok"}`;
+
+    const when = new Date(ev.ts || Date.now());
+    const hhmmss = when.toLocaleTimeString([], { hour12: false });
+    const summary = ev.message || ev.step;
+
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML =
+      `<time>${hhmmss}</time>` +
+      `<span class="step">${escapeHtml(ev.step)}</span>` +
+      `<span class="summary">${escapeHtml(summary)}</span>` +
+      `<span class="status">${ev.status || "ok"}</span>` +
+      `<span class="seq">#${ev.sequence_number ?? "—"}</span>` +
+      `<span class="chev">▶</span>`;
+
+    const detail = document.createElement("pre");
+    detail.className = "detail";
+    detail.textContent = JSON.stringify(ev.detail ?? {}, null, 2);
+
+    row.addEventListener("click", () => li.classList.toggle("open"));
+
+    li.append(row, detail);
+    timeline.append(li);
+
+    // follow the tail unless the reviewer scrolled up
+    const nearBottom = innerHeight + scrollY >= document.body.offsetHeight - 140;
+    if (nearBottom) li.scrollIntoView({ behavior: "smooth", block: "end" });
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // ---- sequence ordering ----------------------------------------------------
+  // Frames carry a per-session sequence_number. History replays contiguous;
+  // live frames can interleave (own-session vs in-transaction writes), so
+  // buffer and release in sequence order, flushing around gaps (rolled-back
+  // transactions consume a number without persisting an event).
+  let lastSeq = 0;
+  const pending = new Map();
+  let gapTimer = null;
+
+  function accept(ev) {
+    const seq = ev.sequence_number;
+    if (typeof seq !== "number") { render(ev); return; }  // legacy frame
+    if (seq <= lastSeq) return;                            // duplicate/late
+    pending.set(seq, ev);
+    flushReady();
+    scheduleGapFlush();
+  }
+
+  function flushReady() {
+    while (pending.has(lastSeq + 1)) render(pending.get(++lastSeq)), pending.delete(lastSeq);
+    if (!pending.size && gapTimer) { clearTimeout(gapTimer); gapTimer = null; }
+  }
+
+  function scheduleGapFlush() {
+    if (gapTimer) return;
+    gapTimer = setTimeout(() => {
+      gapTimer = null;
+      for (const seq of [...pending.keys()].sort((a, b) => a - b)) {
+        render(pending.get(seq));
+        lastSeq = Math.max(lastSeq, seq);
+        pending.delete(seq);
+      }
+    }, 800);
+  }
+
+  function clearTimeline() {
+    timeline.replaceChildren();
+    empty.style.display = "";
+    lastSeq = 0;
+    pending.clear();
+    if (gapTimer) { clearTimeout(gapTimer); gapTimer = null; }
+  }
+
+  // ---- websocket lifecycle -------------------------------------------------
+  function connect() {
+    const sid = input.value.trim();
+    if (!sid) { input.focus(); return; }
+    history.replaceState(null, "", `?session=${encodeURIComponent(sid)}`);
+    if (ws) { wantConnected = false; ws.close(); }
+
+    wantConnected = true;
+    setState("reconnecting", "connecting…");
+    clearTimeline();
+    ws = new WebSocket(`${wsScheme}://${location.host}/ws/audit/${encodeURIComponent(sid)}`);
+
+    ws.onopen = () => { retryMs = 1000; setState("live", `streaming ${sid}`); };
+    ws.onmessage = (m) => {
+      let ev; try { ev = JSON.parse(m.data); } catch { return; }
+      if (ev.type === "heartbeat") return;   // keepalive, not an event
+      accept(ev);
+    };
+    ws.onclose = () => {
+      setState("reconnecting", "reconnecting…");
+      if (wantConnected) { setTimeout(connect, retryMs); retryMs = Math.min(retryMs * 2, 8000); }
+    };
+    ws.onerror = () => ws.close();
+  }
+
+  button.addEventListener("click", () => { retryMs = 1000; connect(); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { retryMs = 1000; connect(); } });
+
+  const preset = new URLSearchParams(location.search).get("session");
+  if (preset) { input.value = preset; connect(); } else { input.focus(); }
+})();
+</script>
+</body>
+</html>

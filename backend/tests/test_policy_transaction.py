@@ -11,6 +11,9 @@ from app.schemas.transaction import DelegatedPolicy, ProposedAction
 from app.services import policy_engine, razorpay_client
 from app.services.transaction_controller import execute
 
+MERCHANT = "m-techbazaar"
+VARIANT = "V-LP-TB-01-BASE"  # LP-TB-01 base config: 12 seeded units
+
 
 def make_policy(**overrides) -> DelegatedPolicy:
     defaults = dict(
@@ -40,9 +43,8 @@ def make_action(**overrides) -> ProposedAction:
 def fake_create_order(monkeypatch: pytest.MonkeyPatch):
     """Stand in for the real Razorpay API so unit tests never touch network."""
 
-    async def _fake(amount, currency="INR", receipt_id=""):
+    async def _fake(amount, currency="INR", receipt_id="", session_id="default"):
         return {"id": f"order_fake_{receipt_id[-12:]}", "status": "created", "amount": int(amount * 100)}
-
     monkeypatch.setattr(razorpay_client, "create_order", _fake)
 
 
@@ -68,9 +70,10 @@ async def stock_of(session: AsyncSession, variant_id: str) -> int:
 
 
 async def audit_types(session: AsyncSession) -> list[str]:
-    rows = await session.scalars(select(AuditEventModel.event_type))
+    rows = await session.scalars(
+        select(AuditEventModel.step).order_by(AuditEventModel.sequence_number, AuditEventModel.id)
+    )
     return list(rows)
-
 
 # --- authorization unit behavior ----------------------------------------------
 
@@ -97,14 +100,17 @@ def test_category_allowlist_is_singular_insensitive() -> None:
 # --- end-to-end gated execution ------------------------------------------------
 
 
-async def test_execute_within_policy_reserves_inventory_and_audits(db_session: AsyncSession) -> None:
+async def test_execute_within_policy_reserves_inventory_and_audits(
+    db_session: AsyncSession, fake_create_order: None
+) -> None:
     policy = make_policy(max_transactions=2)
     await insert_policy(db_session, policy)
 
     result = await execute(make_action(), policy, session=db_session)
     await db_session.flush()
 
-    assert result.status == "reserved"
+    assert result.status == "awaiting_payment"
+    assert result.order_id and result.razorpay_order_id
     assert result.authorization.authorized is True
     assert await stock_of(db_session, VARIANT) == 11  # 12 seeded, one reserved
     delegation = await db_session.get(DelegatedPolicyModel, policy.id)
@@ -127,7 +133,7 @@ async def test_execute_over_amount_limit_blocks_and_touches_nothing(
     assert "60,000" in result.message  # demo-ready, human-readable
     assert await stock_of(db_session, VARIANT) == 12  # untouched
     types = await audit_types(db_session)
-    assert "policy_block" in types and "inventory_reserved" not in types
+    assert "policy_check" in types and "inventory_reserved" not in types
 
 
 async def test_execute_wrong_category_blocked(db_session: AsyncSession) -> None:
@@ -152,19 +158,45 @@ async def test_expired_policy_blocks_everything(db_session: AsyncSession) -> Non
     assert result.status == "blocked"
     assert result.authorization.failed_rule == "expired"
     assert await stock_of(db_session, VARIANT) == 12
-    assert "policy_block" in await audit_types(db_session)
+    assert "policy_check" in await audit_types(db_session)
 
-
-async def test_transaction_cap_enforced_across_executes(db_session: AsyncSession) -> None:
+async def test_transaction_cap_enforced_across_executes(
+    db_session: AsyncSession, fake_create_order: None
+) -> None:
     policy = make_policy(max_transactions=1)
     await insert_policy(db_session, policy)
 
     first = await execute(make_action(), policy, session=db_session)
     second = await execute(make_action(), policy, session=db_session)
     await db_session.flush()
-
-    assert first.status == "reserved"
+    assert first.status == "awaiting_payment"
+    assert first.razorpay_order_id
     assert second.status == "blocked"
     assert second.authorization.failed_rule == "transaction_limit_reached"
     # only ONE unit left the shelf despite two attempts
     assert await stock_of(db_session, VARIANT) == 11
+
+
+async def test_razorpay_setup_failure_leaves_no_limbo(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Razorpay dying inside the gate rolls back the reservation and leaves a
+    durable payment_setup_failed audit entry -- never a half-reserved order."""
+    policy = make_policy()
+    await insert_policy(db_session, policy)
+
+    async def _boom(amount, currency="INR", receipt_id="", session_id="default"):
+        raise razorpay_client.RazorpayError("test-mode outage")
+
+    monkeypatch.setattr(razorpay_client, "create_order", _boom)
+
+    result = await execute(make_action(), policy, session=db_session)
+    await db_session.flush()
+
+    assert result.status == "failed"
+    assert result.authorization.authorized is True  # policy allowed it; Razorpay did not cooperate
+    assert await stock_of(db_session, VARIANT) == 12  # reservation rolled back
+    delegation = await db_session.get(DelegatedPolicyModel, policy.id)
+    assert delegation is not None and delegation.transactions_used == 0
+    # the rolled-back savepoint discards its inventory_reserved entry too
+    assert await audit_types(db_session) == ["payment_setup_failed"]

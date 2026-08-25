@@ -12,12 +12,13 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import session_factory
 from app.models import FulfillmentOptionModel, PolicyModel, ProductModel, VariantModel
 from app.schemas.commerce import Availability, Fulfillment, FulfillmentOption, Policy, Product
+from app.services.taxonomy import category_match_set
 
 
 class NotFound(LookupError):
@@ -46,12 +47,18 @@ async def search_products(
 ) -> list[Product]:
     """List products in `category`, optionally capped at `max_price`.
 
-    Results are sorted by ascending base_price. Downstream consumers
-    (optimizer candidate ordering) rely on this contract -- do not change
-    the ordering without updating them.
+    Category matching resolves through the canonical taxonomy (aliases +
+    inflection), so "laptop", "Laptops" and a stored "laptops" row all hit —
+    LLM-produced categories are not consistently pluralized. Results are
+    sorted by ascending base_price. Downstream consumers (optimizer candidate
+    ordering) rely on this contract -- do not change the ordering without
+    updating them.
     """
+    forms = category_match_set(category)
+    if not forms:
+        return []
     async with _session_or(session) as s:
-        stmt = select(ProductModel).where(ProductModel.category == category)
+        stmt = select(ProductModel).where(func.lower(ProductModel.category).in_(forms))
         if max_price is not None:
             stmt = stmt.where(ProductModel.base_price <= max_price)
         stmt = stmt.order_by(ProductModel.base_price)
@@ -78,6 +85,28 @@ async def check_inventory(variant_id: str, *, session: AsyncSession | None = Non
         qty=variant.stock_qty,
         restock_eta=variant.restock_eta,
     )
+
+
+async def get_first_variant(product_id: str, *, session: AsyncSession | None = None) -> VariantModel:
+    """The product's default purchasable variant (stable id-ascending pick)."""
+    async with _session_or(session) as s:
+        row = (
+            await s.scalars(
+                select(VariantModel).where(VariantModel.product_id == product_id).order_by(VariantModel.id)
+            )
+        ).first()
+    if row is None:
+        raise NotFound(f"product {product_id!r} has no variants")
+    return row
+
+
+async def in_stock_product_ids(*, session: AsyncSession | None = None) -> set[str]:
+    """Product ids with at least one variant on the shelf (hard-filter input)."""
+    async with _session_or(session) as s:
+        rows = await s.execute(
+            select(VariantModel.product_id).where(VariantModel.stock_qty > 0).distinct()
+        )
+    return set(rows.scalars().all())
 
 
 async def get_price(variant_id: str, *, session: AsyncSession | None = None) -> float:

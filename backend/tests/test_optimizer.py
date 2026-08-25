@@ -2,6 +2,9 @@
 
 import math
 
+from sqlalchemy import select
+
+from app.models.transaction import AuditEventModel
 from app.schemas.commerce import ElectronicsExtension, Merchant, Product
 from app.schemas.optimizer import ScoredCandidate
 from app.services.intent_extraction import Intent
@@ -44,7 +47,7 @@ def _merchant(mid: str, reliability: float) -> Merchant:
 #   => A = 0.30, B = 0.40 -> B still wins by (battery_w - price_w) = 0.1.
 
 
-def test_section_9_battery_priority_laptop_b_beats_laptop_a() -> None:
+async def test_section_9_battery_priority_laptop_b_beats_laptop_a(db_session) -> None:
     laptop_a = _product("LP-A", price=52000, merchant="m-fast", battery=7.0)
     laptop_b = _product("LP-B", price=57000, merchant="m-solid", battery=11.0)
     merchants = {"m-fast": _merchant("m-fast", 0.6), "m-solid": _merchant("m-solid", 0.6)}
@@ -53,7 +56,7 @@ def test_section_9_battery_priority_laptop_b_beats_laptop_a() -> None:
         soft_preferences={"battery_life": 0.4, "price": 0.3, "merchant_reliability": 0.3},
     )
 
-    ranked = score_candidates([laptop_a, laptop_b], intent, merchants=merchants)
+    ranked = await score_candidates([laptop_a, laptop_b], intent, merchants=merchants)
 
     assert [s.product.id for s in ranked] == ["LP-B", "LP-A"]
     assert ranked[0].score == pytest_approx(0.4)
@@ -62,6 +65,16 @@ def test_section_9_battery_priority_laptop_b_beats_laptop_a() -> None:
     assert ranked[0].score_breakdown == {"battery": 0.4, "price": 0.0, "reliability": 0.0}
     assert ranked[1].score_breakdown == {"battery": 0.0, "price": 0.3, "reliability": 0.0}
     assert "battery" in ranked[0].explanation
+
+    # the decision point emits an optimizer_scored event carrying the winner's
+    # full score_breakdown -- the judge-facing trace depends on it
+    events = (await db_session.scalars(select(AuditEventModel).where(AuditEventModel.step == "optimizer_scored"))).all()
+    assert len(events) == 1
+    ev = events[0]
+    assert ev.status == "ok"
+    assert ev.detail["top_product_id"] == "LP-B"
+    assert ev.detail["score_breakdown"] == ranked[0].score_breakdown
+    assert ev.detail["survivors"] == 2
 
 
 def pytest_approx(value: float):
@@ -73,7 +86,7 @@ def pytest_approx(value: float):
 # --- full breakdown for every candidate, exact hand-computed arithmetic ------
 
 
-def test_breakdown_exact_and_ranking_three_candidates() -> None:
+async def test_breakdown_exact_and_ranking_three_candidates(db_session) -> None:
     p1 = _product("P1", price=50000, merchant="m1", battery=18.0)
     p2 = _product("P2", price=40000, merchant="m2", battery=10.0)
     p3 = _product("P3", price=60000, merchant="m1", battery=14.0)
@@ -83,7 +96,7 @@ def test_breakdown_exact_and_ranking_three_candidates() -> None:
         soft_preferences={"battery_life": 0.5, "price": 0.25, "merchant_reliability": 0.25},
     )
 
-    ranked = score_candidates([p1, p2, p3], intent, merchants=merchants)
+    ranked = await score_candidates([p1, p2, p3], intent, merchants=merchants)
 
     # min-max: battery P1=1 P2=0 P3=.5 | inverted price P1=.5 P2=1 P3=0 | reliability P1=1 P2=0 P3=1
     # scores: P1=.875  P3=.50   P2=.25
@@ -98,7 +111,7 @@ def test_breakdown_exact_and_ranking_three_candidates() -> None:
         assert math.isclose(sum(scored.score_breakdown.values()), scored.score, abs_tol=1e-6)
 
 
-def test_scoring_is_deterministic_across_calls() -> None:
+async def test_scoring_is_deterministic_across_calls(db_session) -> None:
     products = [
         _product("D1", price=50000, merchant="m1", battery=18.0),
         _product("D2", price=40000, merchant="m2", battery=10.0),
@@ -106,8 +119,8 @@ def test_scoring_is_deterministic_across_calls() -> None:
     merchants = {"m1": _merchant("m1", 0.9), "m2": _merchant("m2", 0.5)}
     intent = Intent(raw_message="x", soft_preferences={"battery_life": 0.6, "price": 0.4})
 
-    first = score_candidates(products, intent, merchants=merchants)
-    second = score_candidates(list(reversed(products)), intent, merchants=merchants)
+    first = await score_candidates(products, intent, merchants=merchants)
+    second = await score_candidates(list(reversed(products)), intent, merchants=merchants)
 
     assert [s.model_dump() for s in first] == [s.model_dump() for s in second]
 
@@ -115,14 +128,14 @@ def test_scoring_is_deterministic_across_calls() -> None:
 # --- hard-constraint filtering happens BEFORE scoring -------------------------
 
 
-def test_filter_drops_budget_category_and_stock_violations() -> None:
+async def test_filter_drops_budget_category_and_stock_violations(db_session) -> None:
     keep = _product("LP-KEEP", price=35499, battery=12.0)
     over_budget = _product("LP-RICH", price=70000, battery=20.0)
     wrong_category = _product("LP-PHONE", category="phones", price=20000, battery=9.0)
     out_of_stock = _product("LP-GHOST", price=45000, battery=11.0)
     intent = Intent(category="laptop", hard_constraints={"max_price": 60000}, raw_message="q")
 
-    ranked = score_candidates(
+    ranked = await score_candidates(
         [keep, over_budget, wrong_category, out_of_stock],
         intent,
         available_product_ids={"LP-KEEP"},
@@ -137,7 +150,7 @@ def test_filter_drops_budget_category_and_stock_violations() -> None:
 # --- degenerate weight scenarios ----------------------------------------------
 
 
-def test_no_scorable_weights_yields_zero_scores_in_stable_order() -> None:
+async def test_no_scorable_weights_yields_zero_scores_in_stable_order(db_session) -> None:
     a = _product("A1", price=100, battery=5.0)
     b = _product("B2", price=300, battery=9.0)
 
@@ -146,18 +159,18 @@ def test_no_scorable_weights_yields_zero_scores_in_stable_order() -> None:
 
     for intent in (no_prefs, policy_only):
         assert feature_weights(intent) == {}
-        ranked = score_candidates([b, a], intent)
+        ranked = await score_candidates([b, a], intent)
         assert [s.product.id for s in ranked] == ["A1", "B2"]
         assert all(s.score == 0.0 and s.score_breakdown == {} for s in ranked)
         assert isinstance(ranked[0], ScoredCandidate)
 
 
-def test_gaming_preference_ranks_higher_benchmark_first() -> None:
+async def test_gaming_preference_ranks_higher_benchmark_first(db_session) -> None:
     weak_gpu = _product("G1", price=50000, battery=18.0, gaming=1800)
     strong_gpu = _product("G2", price=52000, battery=4.0, gaming=5800)
     intent = Intent(raw_message="gamer", soft_preferences={"gaming_performance": 1.0})
 
-    ranked = score_candidates([weak_gpu, strong_gpu], intent)
+    ranked = await score_candidates([weak_gpu, strong_gpu], intent)
 
     assert [s.product.id for s in ranked] == ["G2", "G1"]
     assert ranked[0].score_breakdown["gaming"] == pytest_approx(1.0)

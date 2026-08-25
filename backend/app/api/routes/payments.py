@@ -40,6 +40,24 @@ def _payment_entity(event: dict) -> dict:
     return (event.get("payload", {}).get("payment", {}) or {}).get("entity", {}) or {}
 
 
+async def _attribute_session(session: AsyncSession, raw: bytes) -> str:
+    """Best-effort session attribution for a webhook we are about to reject:
+    the body may still name a razorpay order whose row knows its session."""
+    try:
+        entity = json.loads(raw).get("payload", {}).get("payment", {}).get("entity", {})
+        rp_order_id = entity.get("order_id") or ""
+        if rp_order_id:
+            row = await session.execute(
+                select(OrderModel.session_id).where(OrderModel.razorpay_order_id == rp_order_id)
+            )
+            sid = row.scalar_one_or_none()
+            if sid:
+                return sid
+    except Exception:  # malformed/forged bodies must not break the 200-rejection path
+        pass
+    return "unattributed"
+
+
 async def _order_amount_paise(session: AsyncSession, razorpay_order_id: str) -> Decimal | None:
     row = await session.execute(
         select(OrderModel.amount).where(OrderModel.razorpay_order_id == razorpay_order_id)
@@ -54,11 +72,14 @@ async def razorpay_webhook(request: Request, session: AsyncSession = Depends(get
     signature = request.headers.get("x-razorpay-signature", "")
 
     if not razorpay_client.verify_webhook_signature(raw, signature):
+        attributed = await _attribute_session(session, raw)
         await audit_trail.log_event(
-            session,
-            event_type="webhook_rejected",
+            attributed,
+            "webhook_rejected",
+            {"signature_prefix": signature[:16]},
+            status="blocked",
             message="Razorpay webhook rejected: signature verification failed.",
-            detail={"signature_prefix": signature[:16]},
+            db=session,
         )
         await session.commit()
         return {"status": "invalid_signature"}
@@ -87,7 +108,7 @@ async def razorpay_webhook(request: Request, session: AsyncSession = Depends(get
                 session=session,
             )
             await session.commit()
-            return {"status": "amount_mismatch", **result}
+            return {**result, "status": "amount_mismatch"}
         result = await transaction_controller.confirm_payment(rp_order_id, rp_payment_id, session=session)
     else:
         reason = str(payment.get("error_description") or payment.get("status") or "payment failed")

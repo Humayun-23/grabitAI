@@ -38,11 +38,6 @@ from app.schemas.transaction import (
 from app.services import audit_trail, commerce_tools, policy_engine, razorpay_client
 
 
-class PaymentSetupError(RuntimeError):
-    """Razorpay order creation failed inside the gate transaction; the
-    reservation rolls back so stock/policy state stay consistent."""
-
-
 def _blocked(authz: AuthorizationResult) -> TransactionResult:
     return TransactionResult(status="blocked", authorization=authz, message=authz.reason)
 
@@ -55,7 +50,9 @@ def _new_order_id() -> str:
     return f"ord_{uuid.uuid4().hex[:16]}"
 
 
-async def _run_gated(session: AsyncSession, action: ProposedAction, policy_id: str) -> TransactionResult:
+async def _run_gated(
+    session: AsyncSession, action: ProposedAction, policy_id: str, session_id: str
+) -> TransactionResult:
     delegation_row = await session.execute(
         select(DelegatedPolicyModel).where(DelegatedPolicyModel.id == policy_id).with_for_update()
     )
@@ -67,10 +64,12 @@ async def _run_gated(session: AsyncSession, action: ProposedAction, policy_id: s
             failed_rule="unknown_policy",
         )
         await audit_trail.log_event(
-            session,
-            event_type="policy_block",
+            session_id,
+            "policy_check",
+            {"action": action.model_dump(), "failed_rule": authz.failed_rule},
+            status="blocked",
             message=authz.reason,
-            detail={"action": action.model_dump(), "failed_rule": authz.failed_rule},
+            db=session,
         )
         return _blocked(authz)
 
@@ -89,17 +88,30 @@ async def _run_gated(session: AsyncSession, action: ProposedAction, policy_id: s
 
     if not authz.authorized:
         await audit_trail.log_event(
-            session,
-            event_type="policy_block",
-            message=authz.reason,
-            detail={
+            session_id,
+            "policy_check",
+            {
                 "action": action.model_dump(),
                 "failed_rule": authz.failed_rule,
                 "policy": effective_policy.model_dump(mode="json"),
             },
+            status="blocked",
+            message=authz.reason,
+            db=session,
         )
         return _blocked(authz)
 
+    await audit_trail.log_event(
+        session_id,
+        "policy_check",
+        {
+            "policy_id": effective_policy.id,
+            "transactions_used": delegation.transactions_used,
+            "max_transactions": effective_policy.max_transactions,
+        },
+        message=f"Delegated policy {effective_policy.id!r} allows this action.",
+        db=session,
+    )
     availability = await commerce_tools.check_inventory(action.variant_id, session=session)
     if not availability.in_stock:
         message = (
@@ -107,10 +119,12 @@ async def _run_gated(session: AsyncSession, action: ProposedAction, policy_id: s
             f"(restock ETA {availability.restock_eta or 'unknown'}); no money moved."
         )
         await audit_trail.log_event(
-            session,
-            event_type="inventory_miss",
+            session_id,
+            "inventory_miss",
+            {"action": action.model_dump()},
+            status="blocked",
             message=message,
-            detail={"action": action.model_dump()},
+            db=session,
         )
         return TransactionResult(status="out_of_stock", authorization=authz, message=message)
 
@@ -131,33 +145,43 @@ async def _run_gated(session: AsyncSession, action: ProposedAction, policy_id: s
         amount=action.amount,
         currency="INR",
         status="reserved",
+        session_id=session_id,
     )
     session.add(order)
 
-    rp_order = await razorpay_client.create_order(action.amount, "INR", receipt_id=order_id)
+    # Reservation is logged (inside the caller's tx) BEFORE the Razorpay
+    # handoff so the trace reads reserve -> order created -> paid; the
+    # razorpay event is emitted by the client at its own decision point.
+    message = (
+        f"Reserved 1x {action.variant_id!r} for INR {action.amount:,.2f} "
+        f"({delegation.transactions_used}/{effective_policy.max_transactions} used); "
+        "handing off to Razorpay."
+    )
+    await audit_trail.log_event(
+        session_id,
+        "inventory_reserved",
+        {
+            "action": action.model_dump(),
+            "order_id": order_id,
+            "remaining_qty": variant.stock_qty,
+        },
+        message=message,
+        db=session,
+    )
+
+    rp_order = await razorpay_client.create_order(action.amount, "INR", receipt_id=order_id, session_id=session_id)
     order.razorpay_order_id = rp_order["id"]
     order.status = "awaiting_payment"
 
-    message = (
+    result_message = (
         f"Reserved 1x {action.variant_id!r} for INR {action.amount:,.2f}; "
         f"Razorpay order {rp_order['id']} awaiting payment "
         f"({delegation.transactions_used}/{effective_policy.max_transactions} used)."
     )
-    await audit_trail.log_event(
-        session,
-        event_type="inventory_reserved",
-        message=message,
-        detail={
-            "action": action.model_dump(),
-            "order_id": order_id,
-            "razorpay_order_id": rp_order["id"],
-            "remaining_qty": variant.stock_qty,
-        },
-    )
     return TransactionResult(
         status="awaiting_payment",
         authorization=authz,
-        message=message,
+        message=result_message,
         order_id=order_id,
         razorpay_order_id=rp_order["id"],
         razorpay_key_id=get_settings().razorpay_key_id,
@@ -166,7 +190,7 @@ async def _run_gated(session: AsyncSession, action: ProposedAction, policy_id: s
 
 
 async def _record_setup_failure(
-    session: AsyncSession, action: ProposedAction, policy_id: str, exc: Exception
+    session: AsyncSession, action: ProposedAction, policy_id: str, exc: Exception, session_id: str
 ) -> TransactionResult:
     """Called AFTER the gate transaction rolled back: durable audit, clean result."""
     message = (
@@ -175,10 +199,14 @@ async def _record_setup_failure(
     )
     detail = {"action": action.model_dump(), "policy_id": policy_id}
     if session.in_transaction():
-        await audit_trail.log_event(session, event_type="payment_setup_failed", message=message, detail=detail)
+        await audit_trail.log_event(
+            session_id, "payment_setup_failed", detail, status="failed", message=message, db=session
+        )
     else:
         async with session.begin():
-            await audit_trail.log_event(session, event_type="payment_setup_failed", message=message, detail=detail)
+            await audit_trail.log_event(
+                session_id, "payment_setup_failed", detail, status="failed", message=message, db=session
+            )
     return TransactionResult(
         status="failed",
         authorization=_authorized_result(),
@@ -192,6 +220,7 @@ async def execute(
     policy: DelegatedPolicy,
     *,
     session: AsyncSession,
+    session_id: str = "default",
 ) -> TransactionResult:
     """Authorize, reserve, create the Razorpay order; never leave limbo state.
 
@@ -202,11 +231,11 @@ async def execute(
     try:
         if session.in_transaction():
             async with session.begin_nested():
-                return await _run_gated(session, action, policy.id)
+                return await _run_gated(session, action, policy.id, session_id)
         async with session.begin():
-            return await _run_gated(session, action, policy.id)
-    except PaymentSetupError as exc:
-        return await _record_setup_failure(session, action, policy.id, exc)
+            return await _run_gated(session, action, policy.id, session_id)
+    except razorpay_client.RazorpayError as exc:
+        return await _record_setup_failure(session, action, policy.id, exc, session_id)
 
 
 # --- payment outcome handlers (signature-verified events only) -----------------
@@ -237,14 +266,16 @@ async def confirm_payment(razorpay_order_id: str, razorpay_payment_id: str, *, s
             f"(payment {razorpay_payment_id}). Reservation is now a committed sale."
         )
         await audit_trail.log_event(
-            session,
-            event_type="order_confirmed",
-            message=message,
-            detail={
+            order.session_id or "unattributed",
+            "order_confirmed",
+            {
                 "order_id": order.id,
                 "razorpay_order_id": razorpay_order_id,
                 "razorpay_payment_id": razorpay_payment_id,
+                "amount_inr": float(order.amount),
             },
+            message=message,
+            db=session,
         )
     return {"status": "confirmed", "order_id": order.id, "message": message}
 
@@ -292,15 +323,17 @@ async def fail_payment(razorpay_order_id: str, reason: str, *, session: AsyncSes
             + "no money moved."
         )
         await audit_trail.log_event(
-            session,
-            event_type="payment_failed",
-            message=message,
-            detail={
+            order.session_id or "unattributed",
+            "payment_failed",
+            {
                 "order_id": order.id,
                 "razorpay_order_id": razorpay_order_id,
                 "reason": reason,
                 "released": released,
             },
+            status="failed",
+            message=message,
+            db=session,
         )
     return {"status": "failed", "order_id": order.id, "released": released, "message": message}
 
@@ -324,15 +357,33 @@ async def verify_and_confirm_checkout(
             reason="checkout callback signature verification failed",
             session=session,
         )
-        return {"status": "invalid_signature", **result}
+        return {**result, "status": "invalid_signature"}
 
-    status = razorpay_client.get_payment_status(razorpay_payment_id)
+    try:
+        status = razorpay_client.get_payment_status(razorpay_payment_id)
+    except razorpay_client.RazorpayError as exc:
+        result = await fail_payment(
+            razorpay_order_id,
+            reason=f"payment status unavailable: {exc}",
+            session=session,
+        )
+        return {**result, "status": "payment_status_unavailable"}
     if status != "captured":
         result = await fail_payment(
             razorpay_order_id,
             reason=f"payment status is {status!r}, not 'captured'",
             session=session,
         )
-        return {"status": "payment_not_captured", **result}
+        return {**result, "status": "payment_not_captured"}
 
+    sid_row = await session.execute(
+        select(OrderModel.session_id).where(OrderModel.razorpay_order_id == razorpay_order_id)
+    )
+    await audit_trail.log_event(
+        sid_row.scalar_one_or_none() or "unattributed",
+        "payment_verified",
+        {"razorpay_order_id": razorpay_order_id, "razorpay_payment_id": razorpay_payment_id},
+        message=f"Payment {razorpay_payment_id} signature verified and status 'captured'.",
+        db=session,
+    )
     return await confirm_payment(razorpay_order_id, razorpay_payment_id, session=session)

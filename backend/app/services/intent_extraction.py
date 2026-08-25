@@ -14,6 +14,8 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
+from app.services import audit_trail
+from app.services.taxonomy import normalize_category
 
 logger = logging.getLogger("grabitai.intent")
 
@@ -91,7 +93,7 @@ def intent_from_llm_payload(payload: dict[str, Any], user_message: str) -> Inten
     category = payload.get("category") or ""
     hard = payload.get("hard_constraints")
     return Intent(
-        category=str(category).strip().lower(),
+        category=normalize_category(str(category)),
         hard_constraints={str(k): v for k, v in hard.items()} if isinstance(hard, dict) else {},
         soft_preferences=_normalize_preferences(payload.get("soft_preferences")),
         raw_message=user_message,
@@ -111,7 +113,9 @@ def _get_client():
     )
 
 
-async def extract_intent(user_message: str, *, client: Any | None = None) -> Intent:
+async def extract_intent(
+    user_message: str, *, client: Any | None = None, session_id: str = "default"
+) -> Intent:
     """Extract shopping intent via one LLM call.
 
     `client` injects an AsyncAnthropic-compatible client (tests pass fakes);
@@ -128,11 +132,30 @@ async def extract_intent(user_message: str, *, client: Any | None = None) -> Int
     text = "".join(block.text for block in response.content if getattr(block, "type", "") == "text")
     logger.info("intent LLM call done: model=%s chars=%d", settings.anthropic_model, len(text))
 
-    intent = intent_from_llm_payload(_parse_json_payload(text), user_message)
-    logger.info(
-        "intent extracted: category=%r hard=%s prefs=%s",
-        intent.category,
-        intent.hard_constraints,
-        intent.soft_preferences,
+    try:
+        intent = intent_from_llm_payload(_parse_json_payload(text), user_message)
+    except IntentExtractionError as exc:
+        await audit_trail.log_event(
+            session_id,
+            "intent_extracted",
+            {"raw_message": user_message, "error": str(exc)},
+            status="failed",
+            message=f"Intent extraction failed: {exc}",
+        )
+        raise
+    await audit_trail.log_event(
+        session_id,
+        "intent_extracted",
+        {
+            "category": intent.category,
+            "hard_constraints": intent.hard_constraints,
+            "soft_preferences": intent.soft_preferences,
+        },
+        message=(
+            f"Parsed intent: {intent.category or 'any category'}; "
+            f"{len(intent.hard_constraints)} hard constraint(s), "
+            f"{len(intent.soft_preferences)} preference weight(s)."
+        ),
     )
     return intent
+

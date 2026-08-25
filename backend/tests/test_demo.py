@@ -1,0 +1,298 @@
+"""The buildathon demo script, as integration tests.
+
+Each test walks POST /api/demo/run through the REAL chain -- LLM-shaped intent
+(canned client), live catalog queries, the optimizer, the upsell pass, the
+policy gate, inventory reservation, the Razorpay order, and signature-gated
+payment confirmation -- and asserts the exact audit-trail shape the live
+judge-facing trace must show.
+
+Network boundaries are stubbed at the two seams Razorpay owns (order creation
+and payment status); every signature check runs for real.
+"""
+
+import hashlib
+import hmac
+import json
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import select
+
+from app.core.config import get_settings
+from app.models import VariantModel
+from app.models.transaction import AuditEventModel, DelegatedPolicyModel, OrderModel
+from app.scripts.seed import CATALOG
+from app.services import audit_trail, razorpay_client
+
+COLLEGE_QUERY = "Find me a laptop for college under ₹60,000. Battery life matters more than gaming."
+LLM_PAYLOAD = {
+    "category": "laptops",
+    "hard_constraints": {"max_price": 60000},
+    "soft_preferences": {"battery_life": 0.6, "price": 0.4},
+}
+WEBHOOK_SECRET = "test-webhook-secret"
+KEY_SECRET = "test-key-secret"
+
+PRIMARY_STEPS = [
+    ("intent_extracted", "ok"),
+    ("candidates_filtered", "ok"),
+    ("optimizer_scored", "ok"),
+    ("upsell_suggested", "ok"),
+    ("policy_check", "ok"),
+    ("inventory_reserved", "ok"),
+    ("razorpay_order_created", "ok"),
+    ("payment_verified", "ok"),
+    ("order_confirmed", "ok"),
+]
+UPSELL_STEPS = [
+    ("policy_check", "ok"),
+    ("inventory_reserved", "ok"),
+    ("razorpay_order_created", "ok"),
+    ("payment_verified", "ok"),
+    ("order_confirmed", "ok"),
+]
+
+
+def _policy(**overrides) -> dict:
+    base = {
+        "id": "delegation-demo",
+        "max_transaction_amount": 60000.0,
+        "allowed_categories": ["laptops", "accessories"],
+        "allowed_merchant_verified_only": True,
+        "max_transactions": 3,
+        "expires_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+    }
+    return base | overrides
+
+
+def _seeded_stock(variant_id: str) -> int:
+    for entry in CATALOG:
+        for variant in entry["variants"]:
+            if variant["id"] == variant_id:
+                return variant["stock_qty"]
+    raise AssertionError(f"{variant_id} not in seed catalog")
+
+
+@pytest.fixture
+def payment_secrets(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "razorpay_key_id", "rzp_test_keyid")
+    monkeypatch.setattr(settings, "razorpay_key_secret", KEY_SECRET)
+    monkeypatch.setattr(settings, "razorpay_webhook_secret", WEBHOOK_SECRET)
+
+
+@pytest.fixture
+def fake_create_order(monkeypatch: pytest.MonkeyPatch):
+    """Razorpay Orders API stand-in that ALSO emits the real decision-point
+    audit event, so the demo trace shows the razorpay step without network."""
+    calls: list[dict] = []
+
+    async def _fake(amount, currency="INR", receipt_id="", session_id="default"):
+        fake = {"id": f"order_fake_{receipt_id[-12:]}", "status": "created", "amount": int(amount * 100)}
+        calls.append(fake)
+        await audit_trail.log_event(
+            session_id,
+            "razorpay_order_created",
+            {"razorpay_order_id": fake["id"], "amount_paise": fake["amount"], "receipt": receipt_id},
+            message=f"Razorpay order {fake['id']} created for INR {amount:,.2f}.",
+        )
+        return fake
+
+    monkeypatch.setattr(razorpay_client, "create_order", _fake)
+    return calls
+
+
+@pytest.fixture
+def captured_payment(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(razorpay_client, "get_payment_status", lambda payment_id: "captured")
+
+
+@pytest.fixture
+def fake_llm(monkeypatch: pytest.MonkeyPatch):
+    """Canned AsyncAnthropic stand-in so the REAL extract_intent runs."""
+
+    class FakeMessages:
+        async def create(self, **kwargs):
+            return SimpleNamespace(content=[SimpleNamespace(type="text", text=json.dumps(LLM_PAYLOAD))])
+
+    monkeypatch.setattr(
+        "app.services.intent_extraction._get_client",
+        lambda: SimpleNamespace(messages=FakeMessages()),
+    )
+
+
+async def _audit_steps(db_session, session_id: str) -> list[tuple[str, str]]:
+    rows = await db_session.scalars(
+        select(AuditEventModel)
+        .where(AuditEventModel.session_id == session_id)
+        .order_by(AuditEventModel.sequence_number, AuditEventModel.id)
+    )
+    return [(e.step, e.status) for e in rows]
+
+
+async def _orders(db_session, session_id: str) -> list[OrderModel]:
+    rows = await db_session.scalars(
+        select(OrderModel).where(OrderModel.session_id == session_id).order_by(OrderModel.id)
+    )
+    return list(rows)
+
+
+async def _stock(db_session, variant_id: str) -> int:
+    variant = await db_session.get(VariantModel, variant_id)
+    assert variant is not None
+    return variant.stock_qty
+
+
+async def _winner_variant_id(db_session, recommendation: dict) -> str:
+    product_id = recommendation["product"]["id"]
+    variant_id = (
+        await db_session.scalars(
+            select(VariantModel.id).where(VariantModel.product_id == product_id).order_by(VariantModel.id)
+        )
+    ).first()
+    assert variant_id is not None
+    return variant_id
+
+
+# --- 1. happy path: college laptop, confirmed order, paid in test mode ----------
+
+
+async def test_demo_happy_path_confirms_paid_order(
+    db_session, api_client, fake_llm, fake_create_order, payment_secrets, captured_payment
+) -> None:
+    response = await api_client.post(
+        "/api/demo/run",
+        json={
+            "message": COLLEGE_QUERY,
+            "session_id": "demo-happy",
+            "policy": _policy(),
+            "confirm_purchase": True,
+            "accept_upsell": False,
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["intent"]["category"] == "laptop"  # canonical singular via taxonomy
+    assert data["recommendation"] is not None
+    assert data["upsell"] is not None  # offered, but not accepted here
+    assert data["upsell_purchase"] is None
+    assert data["purchase"]["status"] == "confirmed"
+    assert data["purchase"]["authorization"]["authorized"] is True
+    assert data["payment"]["status"] == "confirmed"
+
+    winner_variant = await _winner_variant_id(db_session, data["recommendation"])
+    order = (await _orders(db_session, "demo-happy"))[0]
+    assert order.status == "confirmed"
+    assert order.product_id == data["recommendation"]["product"]["id"]
+    assert order.razorpay_order_id == data["purchase"]["razorpay_order_id"]
+    assert order.razorpay_payment_id
+    assert await _stock(db_session, winner_variant) == _seeded_stock(winner_variant) - 1
+    delegation = await db_session.get(DelegatedPolicyModel, "delegation-demo")
+    assert delegation is not None and delegation.transactions_used == 1
+
+    assert await _audit_steps(db_session, "demo-happy") == PRIMARY_STEPS
+
+    # the real webhook stays idempotent on top of the confirmed order
+    body = json.dumps(
+        {
+            "event": "payment.captured",
+            "payload": {
+                "payment": {
+                    "entity": {
+                        "id": order.razorpay_payment_id,
+                        "order_id": order.razorpay_order_id,
+                        "amount": int(float(order.amount) * 100),
+                    }
+                }
+            },
+        }
+    ).encode()
+    signature = hmac.new(WEBHOOK_SECRET.encode(), body, hashlib.sha256).hexdigest()
+    webhook = await api_client.post(
+        "/api/webhooks/razorpay", content=body, headers={"X-Razorpay-Signature": signature}
+    )
+    assert webhook.json()["outcome"] == "already_confirmed"
+
+
+# --- 2. policy-block path: cap below the laptop price ---------------------------
+
+
+async def test_demo_policy_block_stops_before_money_moves(
+    db_session, api_client, fake_llm, fake_create_order, payment_secrets
+) -> None:
+    response = await api_client.post(
+        "/api/demo/run",
+        json={
+            "message": COLLEGE_QUERY,
+            "session_id": "demo-blocked",
+            "policy": _policy(max_transaction_amount=10000.0),
+            "confirm_purchase": True,
+            "accept_upsell": False,
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["recommendation"] is not None  # recommendation still happens
+    assert data["purchase"]["status"] == "blocked"
+    assert data["purchase"]["authorization"]["failed_rule"] == "amount_exceeds_limit"
+    assert data["payment"] is None
+    assert data["upsell_purchase"] is None
+
+    # no Razorpay order, no reservation, no order row, no cap consumed
+    assert fake_create_order == []
+    assert await _orders(db_session, "demo-blocked") == []
+    winner_variant = await _winner_variant_id(db_session, data["recommendation"])
+    assert await _stock(db_session, winner_variant) == _seeded_stock(winner_variant)
+    delegation = await db_session.get(DelegatedPolicyModel, "delegation-demo")
+    assert delegation is not None and delegation.transactions_used == 0
+
+    steps = await _audit_steps(db_session, "demo-blocked")
+    assert steps == PRIMARY_STEPS[:4] + [("policy_check", "blocked")]
+    assert all(step != "razorpay_order_created" for step, _ in steps)
+    assert all(step != "inventory_reserved" for step, _ in steps)
+
+
+# --- 3. upsell path: offer shown, acceptance is its own gated transaction --------
+
+
+async def test_demo_accepted_upsell_runs_own_authorized_transaction(
+    db_session, api_client, fake_llm, fake_create_order, payment_secrets, captured_payment
+) -> None:
+    response = await api_client.post(
+        "/api/demo/run",
+        json={
+            "message": COLLEGE_QUERY,
+            "session_id": "demo-upsell",
+            "policy": _policy(max_transactions=3),
+            "confirm_purchase": True,
+            "accept_upsell": True,
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["upsell"]["product"]["id"] == "AC-TB-SLEEVE"
+    assert data["upsell"]["requires_policy_check"] is True
+    assert data["purchase"]["status"] == "confirmed"
+    assert data["upsell_purchase"] is not None
+    assert data["upsell_purchase"]["status"] == "confirmed"
+    assert data["upsell_purchase"]["authorization"]["authorized"] is True
+    assert data["upsell_payment"]["status"] == "confirmed"
+
+    orders = await _orders(db_session, "demo-upsell")
+    assert [o.status for o in orders] == ["confirmed", "confirmed"]
+    winner_id = data["recommendation"]["product"]["id"]
+    assert {o.product_id for o in orders} == {winner_id, "AC-TB-SLEEVE"}
+    winner_variant = await _winner_variant_id(db_session, data["recommendation"])
+    assert await _stock(db_session, winner_variant) == _seeded_stock(winner_variant) - 1
+    assert await _stock(db_session, "V-AC-TB-SLEEVE") == 39  # 40 seeded, one sold
+    delegation = await db_session.get(DelegatedPolicyModel, "delegation-demo")
+    assert delegation is not None and delegation.transactions_used == 2  # cap counts both
+
+    steps = await _audit_steps(db_session, "demo-upsell")
+    assert steps == PRIMARY_STEPS + UPSELL_STEPS
+    # the offer precedes both acceptances; every single event is green
+    assert steps.index(("upsell_suggested", "ok")) < steps.index(("policy_check", "ok"))

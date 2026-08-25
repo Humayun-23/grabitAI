@@ -31,10 +31,11 @@ with product-id ascending as tiebreak.
 
 from collections.abc import Mapping
 
-from app.core.text import singularize
 from app.schemas.commerce import Merchant, Product
 from app.schemas.optimizer import ScoredCandidate
+from app.services import audit_trail
 from app.services.intent_extraction import Intent
+from app.services.taxonomy import normalize_category
 
 # Preference-key substrings -> canonical feature name. First match wins.
 _FEATURE_KEYS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -75,7 +76,7 @@ def filter_candidates(
     max_price = intent.hard_constraints.get("max_price")
     survivors: list[Product] = []
     for product in candidates:
-        if intent.category and singularize(product.category) != singularize(intent.category):
+        if intent.category and normalize_category(product.category) != normalize_category(intent.category):
             continue
         if isinstance(max_price, int | float) and not isinstance(max_price, bool) and product.base_price > max_price:
             continue
@@ -138,7 +139,40 @@ def _explain(
     return f"Only candidate passing hard constraints. {base}" if sole_candidate else base
 
 
-def score_candidates(
+async def score_candidates(
+    candidates: list[Product],
+    intent: Intent,
+    *,
+    merchants: Mapping[str, Merchant] | None = None,
+    available_product_ids: set[str] | None = None,
+    session_id: str = "default",
+) -> list[ScoredCandidate]:
+    """Audit-logged wrapper around the pure scorer: same inputs -> same output,
+    plus one `optimizer_scored` decision event carrying the winner's
+    score_breakdown for the live trace."""
+    scored = _score(candidates, intent, merchants=merchants, available_product_ids=available_product_ids)
+    weights = feature_weights(intent)
+    top = scored[0] if scored else None
+    await audit_trail.log_event(
+        session_id,
+        "optimizer_scored",
+        {
+            "weights": weights,
+            "candidates_in": len(candidates),
+            "survivors": len(scored),
+            "top_product_id": top.product.id if top else None,
+            "top_score": top.score if top else 0.0,
+            "score_breakdown": top.score_breakdown if top else {},
+        },
+        message=(
+            f"Ranked {len(scored)} candidate(s); "
+            + (f"winner {top.product.id} at {top.score:.3f}." if top else "no survivors.")
+        ),
+    )
+    return scored
+
+
+def _score(
     candidates: list[Product],
     intent: Intent,
     *,

@@ -21,6 +21,7 @@ import logging
 from decimal import Decimal
 
 from app.core.config import get_settings
+from app.services import audit_trail
 
 logger = logging.getLogger("grabitai.razorpay")
 
@@ -58,17 +59,36 @@ def _hmac_hex(message: bytes | str, secret: str) -> str:
     return hmac.new(secret.encode(), data, hashlib.sha256).hexdigest()
 
 
-async def create_order(amount, currency: str = "INR", receipt_id: str = "") -> dict:
+async def create_order(
+    amount, currency: str = "INR", receipt_id: str = "", session_id: str = "default"
+) -> dict:
     """Create a Razorpay order. `amount` is in RUPEES; returns the order dict
-    (id/status/amount in paise)."""
-    client = _get_client()
-    order = client.order.create(
-        {
-            "amount": _to_paise(amount),
-            "currency": currency,
-            "receipt": receipt_id,
-            "payment_capture": 1,  # auto-capture on payment in test mode flows
-        }
+    (id/status/amount in paise).
+
+    Every failure of this call -- missing config, missing package, SDK or
+    network error -- crosses this seam as exactly one type (RazorpayError) so
+    transaction_controller can roll the gate back to a clean state.
+    """
+    paise = _to_paise(amount)
+    try:
+        order = _get_client().order.create(
+            {
+                "amount": paise,
+                "currency": currency,
+                "receipt": receipt_id,
+                "payment_capture": 1,  # auto-capture on payment in test mode flows
+            }
+        )
+    except RazorpayError:
+        raise
+    except Exception as exc:  # SDK/network/config failures: one exception type across the seam
+        logger.error("razorpay order creation failed for receipt %s: %s", receipt_id, exc)
+        raise RazorpayError(f"{type(exc).__name__}: {exc}") from exc
+    await audit_trail.log_event(
+        session_id,
+        "razorpay_order_created",
+        {"razorpay_order_id": order.get("id"), "amount_paise": paise, "receipt": receipt_id},
+        message=f"Razorpay order {order.get('id')} created for INR {amount:,.2f}.",
     )
     logger.info("razorpay order created: %s for receipt %s", order.get("id"), receipt_id)
     return order
@@ -91,7 +111,15 @@ def verify_webhook_signature(raw_body: bytes, signature: str) -> bool:
 
 
 def get_payment_status(payment_id: str) -> str:
-    """Fetch authoritative payment status from Razorpay ('captured', ...)."""
-    client = _get_client()
-    payment = client.payment.fetch(payment_id)
+    """Fetch authoritative payment status from Razorpay ('captured', ...).
+
+    SDK/network failures cross this seam as RazorpayError, same as
+    create_order -- callers fail closed through one exception type."""
+    try:
+        payment = _get_client().payment.fetch(payment_id)
+    except RazorpayError:
+        raise
+    except Exception as exc:  # SDK/network failures: one exception type across the seam
+        logger.error("razorpay payment fetch failed for %s: %s", payment_id, exc)
+        raise RazorpayError(f"{type(exc).__name__}: {exc}") from exc
     return payment.get("status", "unknown")

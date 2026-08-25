@@ -1,0 +1,63 @@
+# grabitAI — Engineering Docs
+
+AI-native commerce layer built for Razorpay's "AI Growth & Agentic Commerce"
+buildathon. An AI buyer parses a natural-language shopping request, scores the
+merchant's catalog against it, offers an upsell, and executes the purchase
+through a bounded, human-delegated policy gate into Razorpay test mode — with
+every decision streamed live to an audit timeline.
+
+Product rationale and design narrative live in [`PROJECT_CONTEXT.md`](../PROJECT_CONTEXT.md).
+These docs cover what was built and how to run it.
+
+| Doc | Contents |
+|---|---|
+| [architecture.md](architecture.md) | Layers, module map, the hard import rule, data model, transaction lifecycle |
+| [technical-summary.md](technical-summary.md) | Implementation-level reference: algorithms, concurrency, seam contracts, trade-offs |
+| [api.md](api.md) | Full HTTP + WebSocket surface with request/response examples |
+| [audit-events.md](audit-events.md) | Audit event catalog, wire format, Redis pub/sub + live trace UI |
+| [demo-script.md](demo-script.md) | The buildathon demo: three scripted scenarios, how to run them live |
+| [development.md](development.md) | Setup, commands, env vars, testing conventions |
+
+## What was built (summary)
+
+One domain — TechBazaar's electronics catalog (10 laptops + 3 accessories) —
+built end to end:
+
+1. **Catalog & normalization** — machine-readable merchant catalog
+   (products, variants, policies, fulfillment) with canonical category
+   taxonomy resolution (`app/services/taxonomy.py`,
+   `app/services/catalog_normalization.py`).
+2. **Intent extraction** — one LLM call (Anthropic-compatible) turning a
+   natural-language request into a structured `Intent`: category, hard
+   constraints (budget), soft preference weights. The only LLM call in the
+   buyer path (`intent_extraction.py`).
+3. **Optimizer** — deterministic weighted-rubric ranking: min-max normalized
+   features (battery, inverted price, gaming, merchant reliability) × intent
+   weights, with per-candidate `score_breakdown` for explainability. Pure
+   arithmetic, no LLM (`optimizer.py`).
+4. **Upsell pass** — algorithmic complement suggestions
+   (`accessory_for_categories` match, in-stock only, cheapest first), offered
+   never auto-added (`upsell.py`).
+5. **Policy engine** — the only place a money-moving decision is finalized.
+   Delegated policy (per-transaction cap, category allowlist, verified-merchant
+   requirement, transaction cap, expiry) evaluated deterministically with the
+   specific failed rule named (`policy_engine.py`).
+6. **Transaction controller + Razorpay** — atomic
+   authorize → reserve → Razorpay order flow with savepoint isolation, no
+   half-reserved limbo states, signature-gated idempotent
+   confirm/fail handlers, webhook + checkout-callback verification with amount
+   cross-check in paise (`transaction_controller.py`, `razorpay_client.py`).
+7. **Audit trail + live trace** — every decision persisted to Postgres and
+   published to Redis pub/sub at the moment it happens; `/ws/audit/{session_id}`
+   streams it; `/static/audit.html` renders the judge-facing timeline
+   (`audit_trail.py`, `api/routes/audit_stream.py`, `api/static/audit.html`).
+8. **Demo orchestration** — `POST /api/demo/run` chains the entire flow in one
+   request behind explicit user-confirmation and upsell-acceptance gates
+   (`api/demo.py`).
+
+Verification: **84 pytest cases passing, 1 skipped** (live-gated Razorpay
+smoke), `ruff` clean, and the three demo-script integration tests in
+`tests/test_demo.py` double as the live buildathon script.
+
+The `frontend/` directory is an unused Vite scaffold; the judge-facing UI is
+the backend-served `/static/audit.html`.
