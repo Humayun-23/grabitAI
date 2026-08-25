@@ -225,7 +225,7 @@ ordering: `sequence_number` + composite index + counter table). Earlier:
 
 ## Testing strategy
 
-84 passing, 1 skipped. Real Postgres + Redis via docker-compose; the
+136 passing, 1 skipped. Real Postgres + Redis via docker-compose; the
 `db_session` fixture recreates the schema and reseeds per test. `api_client`
 (conftest) serves the real routes with `get_db` overridden to the test
 session — the app's module-level engine is loop-bound and must not leak.

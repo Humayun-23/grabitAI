@@ -98,7 +98,7 @@ def test_intent_payload_categories_are_canonicalized() -> None:
 
 async def test_search_finds_catalog_under_all_spellings(db_session) -> None:
     laptops = await commerce_tools.search_products("laptops", session=db_session)
-    assert len(laptops) == 10
+    assert len(laptops) == 12  # 10 TechBazaar + Apex + QuickDeals
     assert await commerce_tools.search_products("laptop", session=db_session) == laptops
     assert await commerce_tools.search_products("  LAPTOPS  ", session=db_session) == laptops
 

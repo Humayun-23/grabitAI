@@ -13,12 +13,20 @@ Scorable features and where they come from:
 - gaming       extensions.electronics.gaming_benchmark_score (higher is better)
 - reliability  merchants[product.merchant_id].reliability_score -- only when the
                caller supplies the merchant map; Merchant data is not on Product.
+- return_policy _policy_score(policies[product.id]): return window days +
+               refund generosity (full 30 / partial 10 / none 0) + cancellation
+               freedom (15) -- only when the caller supplies the policy map.
 
 Preference keys are matched to features by substring ("battery_life" ->
-battery). Weights for preferences with no scorable feature yet ("return_policy"
-until policies are wired in) are redistributed pro rata across the scorable
-features so a single unsupported preference cannot silently deflate every
-candidate's absolute score.
+battery, "return_policy"/"refund"/"hassle" -> return_policy). Weights for
+preferences with no scorable feature are redistributed pro rata across the
+scorable features so a single unsupported preference cannot silently deflate
+every candidate's absolute score.
+
+Merchant comparison features (both raw values come from caller-supplied maps,
+never fetched here): reliability = merchants[merchant_id].reliability_score;
+return_policy = _policy_score(Policy) — return window days + refund
+generosity (full 30 / partial 10 / none 0) + cancellation freedom (15).
 
 Normalization is min-max across survivors with these documented edge rules:
 - identical values (span == 0) all normalize to 0.0 -- a feature nobody differs
@@ -31,7 +39,7 @@ with product-id ascending as tiebreak.
 
 from collections.abc import Mapping
 
-from app.schemas.commerce import Merchant, Product
+from app.schemas.commerce import Merchant, Policy, Product
 from app.schemas.optimizer import ScoredCandidate
 from app.services import audit_trail
 from app.services.intent_extraction import Intent
@@ -43,7 +51,17 @@ _FEATURE_KEYS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("price", ("price",)),
     ("gaming", ("gaming",)),
     ("reliability", ("reliab",)),
+    ("return_policy", ("return", "refund", "hassle")),
 )
+
+
+def _policy_score(policy: Policy) -> float:
+    """Deterministic raw return-policy quality for min-max normalization:
+    return window days + refund generosity (full 30 / partial 10 / none 0)
+    + cancellation freedom (15). Monotonic in every dimension."""
+    refund_bonus = {"full": 30.0, "partial": 10.0}.get(policy.refund_type, 0.0)
+    cancellation_bonus = 15.0 if policy.cancellation_allowed else 0.0
+    return float(policy.return_window_days) + refund_bonus + cancellation_bonus
 
 
 def feature_weights(intent: Intent) -> dict[str, float]:
@@ -99,7 +117,10 @@ def _min_max(values: Mapping[str, float | None]) -> dict[str, float]:
 
 
 def _raw_feature_series(
-    products: list[Product], weights: dict[str, float], merchants: Mapping[str, Merchant] | None
+    products: list[Product],
+    weights: dict[str, float],
+    merchants: Mapping[str, Merchant] | None,
+    policies: Mapping[str, Policy] | None = None,
 ) -> dict[str, dict[str, float | None]]:
     """Per-feature raw values keyed by product id; price is negated (inverted)."""
     series: dict[str, dict[str, float | None]] = {}
@@ -119,7 +140,29 @@ def _raw_feature_series(
             p.id: merchants[p.merchant_id].reliability_score if p.merchant_id in merchants else None
             for p in products
         }
+    if "return_policy" in weights and policies is not None:
+        series["return_policy"] = {
+            p.id: _policy_score(policies[p.id]) if p.id in policies else None for p in products
+        }
     return series
+
+
+def _calculation_string(breakdown: dict[str, float], norms: dict[str, float], weights: dict[str, float]) -> str:
+    """The judge-facing arithmetic: `battery (1.000 x 0.400) + price (0.812 x
+    0.600) = 0.887`. Proof that every score is a weighted sum of min-max
+    normalized features -- deterministic math, never a model call."""
+    if not weights:
+        return "no stated priorities; score 0.000"
+    terms = " + ".join(f"{f} ({norms[f]:.3f} x {weights[f]:.3f})" for f in sorted(weights))
+    return f"{terms} = {sum(breakdown.values()):.3f}"
+
+
+def _display_raw(feature: str, value: float | None) -> float | None:
+    """Raw value as humans understand it: the scorer negates price so 'higher
+    is better' holds uniformly; here we show the real rupee amount."""
+    if feature == "price" and value is not None:
+        return -value
+    return value
 
 
 def _explain(
@@ -138,31 +181,46 @@ def _explain(
         )
     return f"Only candidate passing hard constraints. {base}" if sole_candidate else base
 
-
 async def score_candidates(
     candidates: list[Product],
     intent: Intent,
     *,
     merchants: Mapping[str, Merchant] | None = None,
+    policies: Mapping[str, Policy] | None = None,
     available_product_ids: set[str] | None = None,
     session_id: str = "default",
 ) -> list[ScoredCandidate]:
     """Audit-logged wrapper around the pure scorer: same inputs -> same output,
     plus one `optimizer_scored` decision event carrying the winner's
-    score_breakdown for the live trace."""
-    scored = _score(candidates, intent, merchants=merchants, available_product_ids=available_product_ids)
-    weights = feature_weights(intent)
+    score_breakdown AND the raw merchant comparison factors (reliability,
+    return policy) for the live trace."""
+    scored, evaluation = _score(
+        candidates, intent, merchants=merchants, policies=policies,
+        available_product_ids=available_product_ids,
+    )
+    weights = evaluation["derived_weights"]
     top = scored[0] if scored else None
+
+    merchant_factors: dict = {}
+    if top is not None:
+        raw = _raw_feature_series([s.product for s in scored], weights, merchants, policies)
+        merchant_factors = {
+            "merchant_id": top.product.merchant_id,
+            "reliability_raw": raw.get("reliability", {}).get(top.product.id),
+            "return_policy_raw": raw.get("return_policy", {}).get(top.product.id),
+        }
+
     await audit_trail.log_event(
         session_id,
         "optimizer_scored",
         {
-            "weights": weights,
+            **evaluation,
             "candidates_in": len(candidates),
             "survivors": len(scored),
             "top_product_id": top.product.id if top else None,
             "top_score": top.score if top else 0.0,
             "score_breakdown": top.score_breakdown if top else {},
+            "merchant_factors": merchant_factors,
         },
         message=(
             f"Ranked {len(scored)} candidate(s); "
@@ -177,15 +235,18 @@ def _score(
     intent: Intent,
     *,
     merchants: Mapping[str, Merchant] | None = None,
+    policies: Mapping[str, Policy] | None = None,
     available_product_ids: set[str] | None = None,
-) -> list[ScoredCandidate]:
+) -> tuple[list[ScoredCandidate], dict]:
     """Filter by hard constraints, then min-max normalize and weighted-rubric
-    score every survivor. Returns ALL survivors with full score_breakdown,
-    best first (score desc, id asc tiebreak). Pure arithmetic; no LLM."""
+    score every survivor. Returns ALL survivors best first (score desc, id asc
+    tiebreak) plus the machine-checkable evaluation payload (derived weights,
+    per-candidate raw/normalized/calculation, tiebreaker flag). Pure
+    arithmetic; no LLM."""
     survivors = filter_candidates(candidates, intent, available_product_ids=available_product_ids)
     weights = feature_weights(intent)
     if not survivors or not weights:
-        return [
+        ranked = [
             ScoredCandidate(
                 product=p,
                 score=0.0,
@@ -194,11 +255,26 @@ def _score(
             )
             for p in sorted(survivors, key=lambda p: p.id)
         ]
+        return ranked, {
+            "derived_weights": {},
+            "candidates_evaluated": [
+                {
+                    "product_id": s.product.id,
+                    "raw": {},
+                    "normalized": {},
+                    "calculation": "no stated priorities; score 0.000",
+                    "score": 0.0,
+                }
+                for s in ranked
+            ],
+            "tiebreaker_applied": False,
+        }
 
-    raw = _raw_feature_series(survivors, weights, merchants)
+    raw = _raw_feature_series(survivors, weights, merchants, policies)
     normalized = {feature: _min_max(series) for feature, series in raw.items()}
 
     scored: list[ScoredCandidate] = []
+    entries_by_id: dict[str, dict] = {}
     for product in survivors:
         breakdown: dict[str, float] = {}
         for feature in sorted(weights):
@@ -216,5 +292,19 @@ def _score(
                 explanation=_explain(breakdown, norms_for_product, weights, len(survivors) == 1),
             )
         )
+        entries_by_id[product.id] = {
+            "product_id": product.id,
+            "raw": {f: _display_raw(f, raw.get(f, {}).get(product.id)) for f in sorted(weights)},
+            "normalized": {f: round(norms_for_product[f], 6) for f in sorted(weights)},
+            "calculation": _calculation_string(breakdown, norms_for_product, weights),
+            "score": score,
+        }
     scored.sort(key=lambda s: (-s.score, s.product.id))
-    return scored
+    evaluation = {
+        "derived_weights": weights,
+        "candidates_evaluated": [entries_by_id[s.product.id] for s in scored],
+        # equal top scores -> the documented product-id-ascending tiebreak chose
+        # the winner; surfaced so judges never mistake ordering for judgment.
+        "tiebreaker_applied": len(scored) > 1 and scored[0].score == scored[1].score,
+    }
+    return scored, evaluation

@@ -101,6 +101,27 @@
     color: #a9bdd4; white-space: pre-wrap; word-break: break-word;
   }
   li.event.open pre.detail { display: block; }
+
+  /* optimizer arithmetic summary */
+  .mathbox { margin: 0; padding: 10px 18px 12px 94px; border-top: 1px solid var(--line); background: rgba(78,161,255,.05); }
+  .mathbox .mhead { font-size: 11px; color: var(--accent); font-family: var(--mono); margin-bottom: 7px; letter-spacing: .3px; }
+  .mathbox .mchips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .mathbox .wchip { font-family: var(--mono); font-size: 11px; color: #93c5fd; background: rgba(78,161,255,.12); border: 1px solid rgba(78,161,255,.3); padding: 1px 8px; border-radius: 999px; }
+  .mathbox .mline { display: flex; gap: 12px; font-family: var(--mono); font-size: 12px; color: #a9bdd4; padding: 1.5px 0; }
+  .mathbox .mline .mpid { flex: 0 0 110px; }
+  .mathbox .mline.win { color: var(--ok); font-weight: 600; }
+  .mathbox .mnote { margin-top: 6px; font-size: 11px; color: #f59e0b; font-family: var(--mono); }
+
+  /* machine mandate viewer */
+  .mandaterow { padding: 8px 18px 10px 94px; border-top: 1px solid var(--line); }
+  .mandatebtn { background: var(--panel); color: #93c5fd; border: 1px solid rgba(78,161,255,.4); font-family: var(--mono); font-size: 12px; padding: 6px 12px; border-radius: 7px; cursor: pointer; }
+  .mandatebtn:hover { background: rgba(78,161,255,.12); }
+  #mandate-modal { display: none; position: fixed; inset: 0; background: rgba(4,8,14,.78); z-index: 50; align-items: center; justify-content: center; }
+  #mandate-modal.show { display: flex; }
+  .mmodal-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; width: min(760px, 92vw); max-height: 84vh; display: flex; flex-direction: column; }
+  .mmodal-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; color: #93c5fd; }
+  .mmodal-head button { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 11px; }
+  #mandate-pre { margin: 0; padding: 14px 16px; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.55; color: #a9bdd4; }
 </style>
 </head>
 <body>
@@ -163,12 +184,78 @@
 
     row.addEventListener("click", () => li.classList.toggle("open"));
 
-    li.append(row, detail);
+    li.append(row);
+    if (ev.step === "optimizer_scored" && ev.detail?.candidates_evaluated?.length) {
+      li.append(mathBox(ev.detail));
+    }
+    if (SETTLEMENT_STEPS.has(ev.step)) {
+      li.append(mandateRow());
+    }
+    li.append(detail);
     timeline.append(li);
 
     // follow the tail unless the reviewer scrolled up
     const nearBottom = innerHeight + scrollY >= document.body.offsetHeight - 140;
     if (nearBottom) li.scrollIntoView({ behavior: "smooth", block: "end" });
+  }
+
+  // ---- optimizer arithmetic + machine mandate ------------------------------
+  const SETTLEMENT_STEPS = new Set(["razorpay_order_created", "order_confirmed", "payment_failed"]);
+
+  function mathBox(d) {
+    const box = document.createElement("div");
+    box.className = "mathbox";
+    const chips = Object.entries(d.derived_weights || {})
+      .map(([f, w]) => `<span class="wchip">${escapeHtml(f)} &times; ${w}</span>`).join("");
+    const lines = d.candidates_evaluated
+      .map((c, i) =>
+        `<div class="mline${i === 0 ? " win" : ""}">` +
+        `<span class="mpid">${i === 0 ? "\u2605 " : ""}${escapeHtml(c.product_id)}</span>` +
+        `<span class="mcalc">${escapeHtml(c.calculation)}</span></div>`)
+      .join("");
+    const tie = d.tiebreaker_applied
+      ? `<div class="mnote">tie on score \u2192 product-id ascending tiebreak decided the winner</div>`
+      : "";
+    box.innerHTML =
+      `<div class="mhead">score = \u03a3 (min-max normalized \u00d7 derived weight) \u2014 deterministic arithmetic, no LLM</div>` +
+      `<div class="mchips">${chips}</div>${lines}${tie}`;
+    return box;
+  }
+
+  function mandateRow() {
+    const wrap = document.createElement("div");
+    wrap.className = "mandaterow";
+    const btn = document.createElement("button");
+    btn.className = "mandatebtn";
+    btn.textContent = "\u2929 View Machine Mandate JSON";
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const sid = input.value.trim();
+      try {
+        const res = await fetch(`/api/demo/mandate/${encodeURIComponent(sid)}`);
+        const body = await res.json();
+        showModal(res.ok ? JSON.stringify(body, null, 2) : null, res.ok ? null : (body.detail || `HTTP ${res.status}`));
+      } catch (err) { showModal(null, String(err)); }
+    });
+    wrap.append(btn);
+    return wrap;
+  }
+
+  function showModal(text, err) {
+    let modal = document.getElementById("mandate-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "mandate-modal";
+      modal.innerHTML =
+        `<div class="mmodal-panel"><div class="mmodal-head">` +
+        `<span>machine mandate \u2014 AP2/x402-draft</span><button id="mandate-close">close</button>` +
+        `</div><pre id="mandate-pre"></pre></div>`;
+      document.body.append(modal);
+      document.getElementById("mandate-close").addEventListener("click", () => modal.classList.remove("show"));
+      modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.remove("show"); });
+    }
+    document.getElementById("mandate-pre").textContent = err ? `ERROR: ${err}` : text;
+    modal.classList.add("show");
   }
 
   function escapeHtml(s) {

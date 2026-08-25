@@ -23,16 +23,37 @@ from app.models import FulfillmentOptionModel, MerchantModel, PolicyModel, Produ
 
 logger = logging.getLogger("grabitai.seed")
 
-def _merchant_row() -> MerchantModel:
-    # Fresh instance per call: ORM objects must never be reused across sessions.
-    return MerchantModel(
-        id="m-techbazaar",
-        name="TechBazaar",
-        verified=True,
-        reliability_score=0.87,
-        return_policy_summary="Window and refund type vary by product; see per-product policy.",
-        avg_fulfillment_days=3,
-    )
+TECHBAZAAR = "m-techbazaar"
+
+
+def _merchant_rows() -> list[MerchantModel]:
+    # Fresh instances per call: ORM objects must never be reused across sessions.
+    return [
+        MerchantModel(
+            id=TECHBAZAAR,
+            name="TechBazaar",
+            verified=True,
+            reliability_score=0.87,
+            return_policy_summary="Window and refund type vary by product; see per-product policy.",
+            avg_fulfillment_days=3,
+        ),
+        MerchantModel(
+            id="m-apex",
+            name="Apex Tech Store",
+            verified=True,
+            reliability_score=0.95,
+            return_policy_summary="30-day full-refund returns on everything; free cancellation before dispatch.",
+            avg_fulfillment_days=1,
+        ),
+        MerchantModel(
+            id="m-quickdeals",
+            name="QuickDeals Electronics",
+            verified=True,
+            reliability_score=0.70,
+            return_policy_summary="All sales final: no returns, no refunds, no cancellation.",
+            avg_fulfillment_days=5,
+        ),
+    ]
 
 
 def _product(entry: dict[str, Any], merchant_id: str) -> list[Base]:
@@ -46,7 +67,7 @@ def _product(entry: dict[str, Any], merchant_id: str) -> list[Base]:
             category=entry.get("category", "laptops"),
             base_price=Decimal(str(entry["base_price"])),
             currency="INR",
-            images=[f"https://cdn.techbazaar.example/{pid.lower()}-1.jpg"],
+            images=[f"https://cdn.grabitai.example/{pid.lower()}-1.jpg"],
             extensions={"electronics": entry["electronics"]} if "electronics" in entry else {},
             accessory_for_categories=entry.get("accessory_for_categories", []),
             provenance={},
@@ -81,6 +102,37 @@ STANDARD_EXPRESS = [
 ]
 STANDARD_ONLY = [{"method": "standard", "eta_days": 5, "cost": 0}]
 
+# Laptop B, sold by TWO competing verified merchants — the federated
+# discovery showcase. Identical hardware, opposite merchant terms:
+# Apex costs more but ships in 1 day with 30-day full-refund returns and
+# the highest reliability; QuickDeals is cheapest but 5-day delivery,
+# all-sales-final, lowest reliability. Merchant factors decide the trade-off.
+CROSS_MERCHANT_LAPTOPS: list[dict[str, Any]] = [
+    {
+        "id": "LP-APX-01",
+        "merchant_id": "m-apex",
+        "name": "Apex Book B 14",
+        "description": "Apex Tech Store's Laptop B: 1-day express delivery, 30-day full-refund returns.",
+        "base_price": 56000,
+        "electronics": {"ram_gb": 16, "storage_gb": 512, "battery_hours": 12.0, "gaming_benchmark_score": 2600},
+        "policy": {"return_window_days": 30, "refund_type": "full", "cancellation_allowed": True},
+        "fulfillment": [{"method": "express", "eta_days": 1, "cost": 0}],
+        "variants": [{"id": "V-LP-APX-01", "config": "16GB/512GB", "stock_qty": 8}],
+    },
+    {
+        "id": "LP-QD-01",
+        "merchant_id": "m-quickdeals",
+        "name": "QuickDeals Book B 14",
+        "description": "QuickDeals Electronics' Laptop B: lowest price, 5-day delivery, all sales final.",
+        "base_price": 53500,
+        "electronics": {"ram_gb": 16, "storage_gb": 512, "battery_hours": 12.0, "gaming_benchmark_score": 2600},
+        "policy": {"return_window_days": 0, "refund_type": "none", "cancellation_allowed": False},
+        "fulfillment": [{"method": "standard", "eta_days": 5, "cost": 0}],
+        "variants": [{"id": "V-LP-QD-01", "config": "16GB/512GB", "stock_qty": 6}],
+    },
+]
+
+# (name, price, battery_h, gaming_score, ram, storage, policy, fulfillment, variants)
 # (name, price, battery_h, gaming_score, ram, storage, policy, fulfillment, variants)
 CATALOG: list[dict[str, Any]] = [
     {
@@ -193,6 +245,7 @@ CATALOG: list[dict[str, Any]] = [
         ],
     },
 ]
+CATALOG.extend(CROSS_MERCHANT_LAPTOPS)
 
 # Accessories/complements for the Layer 2.5 upsell pass. They are real,
 # purchasable products (own policy/fulfillment/variant), tagged with the
@@ -235,10 +288,9 @@ ACCESSORIES: list[dict[str, Any]] = [
 
 
 def seed_rows() -> list[Base]:
-    merchant = _merchant_row()
-    rows: list[Base] = [merchant]
+    rows: list[Base] = list(_merchant_rows())
     for entry in CATALOG + ACCESSORIES:
-        rows.extend(_product(entry, merchant.id))
+        rows.extend(_product(entry, entry.get("merchant_id", TECHBAZAAR)))
     return rows
 
 
@@ -251,7 +303,11 @@ async def seed(session: AsyncSession) -> None:
                 if isinstance(row, model):
                     session.add(row)
             await session.flush()
-    logger.info("seeded %d product(s) for TechBazaar", len(CATALOG) + len(ACCESSORIES))
+    logger.info(
+        "seeded %d product(s) across %d merchant(s)",
+        len(CATALOG) + len(ACCESSORIES),
+        len(_merchant_rows()),
+    )
 
 
 async def main() -> None:
@@ -261,7 +317,11 @@ async def main() -> None:
     async with session_factory() as session:
         await seed(session)
     await engine.dispose()
-    print(f"Seeded 'TechBazaar' with {len(CATALOG)} laptops and {len(ACCESSORIES)} accessories.")
+    await engine.dispose()
+    print(
+        f"Seeded {len(CATALOG)} laptops and {len(ACCESSORIES)} accessories "
+        f"across {len(_merchant_rows())} merchants."
+    )
 
 
 if __name__ == "__main__":

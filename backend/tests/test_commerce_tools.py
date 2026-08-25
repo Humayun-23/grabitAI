@@ -18,7 +18,7 @@ from app.services.commerce_tools import (
 
 async def test_search_returns_full_category(db_session) -> None:
     products = await search_products("laptops", session=db_session)
-    assert len(products) == 10
+    assert len(products) == 12  # 10 TechBazaar + Apex + QuickDeals
     assert all(p.category == "laptops" for p in products)
 
 
@@ -148,7 +148,7 @@ async def test_routes_serve_seeded_catalog(db_session) -> None:
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             resp = await client.get("/api/commerce/products", params={"category": "laptops"})
             assert resp.status_code == 200
-            assert len(resp.json()) == 10
+            assert len(resp.json()) == 12
 
             resp = await client.get("/api/commerce/products/LP-TB-02/policies")
             assert resp.status_code == 200 and resp.json()["refund_type"] == "none"

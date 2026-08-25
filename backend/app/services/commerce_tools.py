@@ -16,8 +16,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import session_factory
-from app.models import FulfillmentOptionModel, PolicyModel, ProductModel, VariantModel
-from app.schemas.commerce import Availability, Fulfillment, FulfillmentOption, Policy, Product
+from app.models import FulfillmentOptionModel, MerchantModel, PolicyModel, ProductModel, VariantModel
+from app.schemas.commerce import Availability, Fulfillment, FulfillmentOption, Merchant, Policy, Product
 from app.services.taxonomy import category_match_set
 
 
@@ -121,6 +121,25 @@ async def get_price(variant_id: str, *, session: AsyncSession | None = None) -> 
     if row is None:
         raise NotFound(f"variant {variant_id!r} not found")
     return _money(row.base_price + row.price_delta)
+
+
+async def get_merchants(*, session: AsyncSession | None = None) -> dict[str, Merchant]:
+    """All merchants keyed by id — the optimizer's reliability-factor map."""
+    async with _session_or(session) as s:
+        rows = (await s.scalars(select(MerchantModel))).all()
+    return {row.id: Merchant.model_validate(row, from_attributes=True) for row in rows}
+
+
+async def get_policies_bulk(
+    product_ids: list[str], *, session: AsyncSession | None = None
+) -> dict[str, Policy]:
+    """Return policies for many products at once, keyed by product id — the
+    optimizer's return-policy-factor map. Missing ids are simply absent."""
+    if not product_ids:
+        return {}
+    async with _session_or(session) as s:
+        rows = (await s.scalars(select(PolicyModel).where(PolicyModel.product_id.in_(product_ids)))).all()
+    return {row.product_id: Policy.model_validate(row, from_attributes=True) for row in rows}
 
 
 async def get_policies(product_id: str, *, session: AsyncSession | None = None) -> Policy:

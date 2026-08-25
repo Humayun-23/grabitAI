@@ -219,6 +219,63 @@ async def test_demo_happy_path_confirms_paid_order(
     assert webhook.json()["outcome"] == "already_confirmed"
 
 
+# --- 4. machine mandate: the AP2/x402 projection of recorded decisions -----------
+
+
+async def test_mandate_endpoint_projects_recorded_decisions(
+    db_session, api_client, fake_llm, fake_create_order, payment_secrets, captured_payment
+) -> None:
+    """GET /api/demo/mandate/{session} re-renders the session's recorded
+    decisions in the AP2/x402 draft vocabulary: policy id as mandate, gate
+    rules as authority, sha256 over the canonical intent, and the Razorpay
+    settlement state. Read-only -- it must move nothing."""
+    response = await api_client.post(
+        "/api/demo/run",
+        json={
+            "message": COLLEGE_QUERY,
+            "session_id": "demo-mandate",
+            "policy": _policy(),
+            "confirm_purchase": True,
+            "accept_upsell": False,
+        },
+    )
+    assert response.status_code == 200
+    run = response.json()
+    assert run["purchase"]["status"] == "confirmed"
+
+    mandate = (await api_client.get("/api/demo/mandate/demo-mandate")).json()
+    assert mandate["protocol_version"] == "AP2/x402-draft"
+    assert mandate["mandate_id"] == "delegation-demo"
+    assert mandate["authority"]["verified"] is True
+    assert mandate["authority"]["rules"]["merchant_verified_only"] is True
+    assert mandate["authority"]["rules"]["max_transaction_amount_inr"] == 60000.0
+
+    # intent_hash is sha256 over the canonical JSON of the recorded intent
+    recorded = (
+        await db_session.scalars(
+            select(AuditEventModel.detail).where(
+                AuditEventModel.session_id == "demo-mandate",
+                AuditEventModel.step == "intent_extracted",
+            )
+        )
+    ).first()
+    expected = hashlib.sha256(
+        json.dumps(recorded, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    assert mandate["intent_hash"] == expected
+    assert mandate["intent"]["category"] == "laptop"
+
+    assert mandate["settlement"]["rail"] == "razorpay"
+    assert mandate["settlement"]["state"] == "authorized"  # confirmed order
+    assert mandate["settlement"]["order_id"] == run["purchase"]["order_id"]
+    assert mandate["settlement"]["razorpay_order_id"] == run["purchase"]["razorpay_order_id"]
+    assert mandate["settlement"]["amount_inr"] == pytest.approx(run["recommendation"]["product"]["base_price"])
+
+    # no such session -> clean 404, never a projection from thin air
+    missing = await api_client.get("/api/demo/mandate/never-happened")
+    assert missing.status_code == 404
+
+
 # --- 2. policy-block path: cap below the laptop price ---------------------------
 
 

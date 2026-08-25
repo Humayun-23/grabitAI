@@ -20,7 +20,9 @@ These docs cover what was built and how to run it.
 
 ## What was built (summary)
 
-One domain — TechBazaar's electronics catalog (10 laptops + 3 accessories) —
+One domain — electronics, across THREE verified merchants (TechBazaar, Apex
+Tech Store, QuickDeals Electronics; 12 laptops + 3 accessories, including the
+same Laptop B model sold by two competing merchants) —
 built end to end:
 
 1. **Catalog & normalization** — machine-readable merchant catalog
@@ -53,9 +55,12 @@ built end to end:
    (`audit_trail.py`, `api/routes/audit_stream.py`, `api/static/audit.html`).
 8. **Demo orchestration** — `POST /api/demo/run` chains the entire flow in one
    request behind explicit user-confirmation and upsell-acceptance gates
-   (`api/demo.py`).
+   (`api/demo.py`). `GET /api/demo/mandate/{session_id}` projects the same
+   session's recorded decisions into the AP2/x402-draft wire vocabulary
+   (mandate id, gate authority, sha256 intent hash, Razorpay settlement
+   state) — the "View Machine Mandate JSON" button on the live trace.
 
-Verification: **84 pytest cases passing, 1 skipped** (live-gated Razorpay
+Verification: **136 pytest cases passing, 1 skipped** (live-gated Razorpay
 smoke), `ruff` clean, and the three demo-script integration tests in
 `tests/test_demo.py` double as the live buildathon script.
 

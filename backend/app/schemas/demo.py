@@ -34,3 +34,35 @@ class DemoRunResponse(BaseModel):
     payment: dict | None = None  # checkout-verification outcome for the primary
     upsell_purchase: TransactionResult | None = None
     upsell_payment: dict | None = None
+
+
+class MandateAuthority(BaseModel):
+    """How this transaction was authorized, in AP2/x402 vocabulary."""
+
+    mechanism: str  # e.g. "delegated-policy gate + HMAC-verified settlement"
+    rules: dict  # the gate's active constraints at decision time
+    verified: bool  # did the gate allow the action
+
+
+class MandateSettlement(BaseModel):
+    """The money leg: Razorpay references and authorization state."""
+
+    rail: str = "razorpay"
+    razorpay_order_id: str | None = None
+    order_id: str | None = None  # internal orders-table id
+    amount_inr: float | None = None
+    state: str  # none | created | authorized | failed
+
+
+class MandateView(BaseModel):
+    """Judge-facing wire format: the delegated mandate and transaction
+    envelope rendered in the AP2/x402 draft vocabulary. A read-only
+    projection of the audit trail -- it authorizes and moves nothing."""
+
+    protocol_version: str = "AP2/x402-draft"
+    session_id: str
+    mandate_id: str | None = None  # delegated policy id
+    authority: MandateAuthority
+    intent_hash: str | None = None  # sha256 over the canonical intent JSON
+    intent: dict | None = None
+    settlement: MandateSettlement

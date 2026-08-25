@@ -40,7 +40,7 @@ acceptance:
 |---|---|---|---|---|
 | 1 | `intent_extracted` | `intent_extraction` | ok / **failed** (unparseable LLM output) | category, hard constraints, soft preference weights |
 | 2 | `candidates_filtered` | `api/demo.py` | ok | category, searched vs. survivors after hard constraints + stock |
-| 3 | `optimizer_scored` | `optimizer` | ok | feature `weights`, survivor count, winner id/score, full `score_breakdown` |
+| 3 | `optimizer_scored` | `optimizer` | ok | feature `weights`, survivor count, winner id/score, full `score_breakdown`, `merchant_factors`, plus the machine-checkable evaluation (`derived_weights` summing to 1.0, per-candidate `raw`/`normalized`/`calculation` strings, `tiebreaker_applied`) (`merchant_id`, raw reliability, raw return-policy score) for cross-merchant comparison |
 | 4 | `upsell_suggested` / `upsell_declined` | `upsell` | ok | selected product, offered product + price, or decline reason |
 | 5 | `policy_check` | `transaction_controller` | ok / **blocked** | policy snapshot, `transactions_used/max`; on block: the `failed_rule` (`amount_exceeds_limit`, `category_not_allowed`, `merchant_not_verified`, `transaction_limit_reached`, `expired`, `unknown_policy`) |
 | 6 | `inventory_miss` | `transaction_controller` | **blocked** | variant, restock ETA |

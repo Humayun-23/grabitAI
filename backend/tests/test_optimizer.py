@@ -150,20 +150,27 @@ async def test_filter_drops_budget_category_and_stock_violations(db_session) -> 
 # --- degenerate weight scenarios ----------------------------------------------
 
 
-async def test_no_scorable_weights_yields_zero_scores_in_stable_order(db_session) -> None:
+async def test_unsupported_and_policy_only_weights_stay_stable(db_session) -> None:
     a = _product("A1", price=100, battery=5.0)
     b = _product("B2", price=300, battery=9.0)
 
     no_prefs = Intent(raw_message="q")
     policy_only = Intent(raw_message="q", soft_preferences={"return_policy": 1.0})
 
-    for intent in (no_prefs, policy_only):
-        assert feature_weights(intent) == {}
-        ranked = await score_candidates([b, a], intent)
-        assert [s.product.id for s in ranked] == ["A1", "B2"]
-        assert all(s.score == 0.0 and s.score_breakdown == {} for s in ranked)
-        assert isinstance(ranked[0], ScoredCandidate)
+    # no scorable preference at all -> no weights, zero scores, stable order
+    assert feature_weights(no_prefs) == {}
+    ranked = await score_candidates([b, a], no_prefs)
+    assert [s.product.id for s in ranked] == ["A1", "B2"]
+    assert all(s.score == 0.0 and s.score_breakdown == {} for s in ranked)
+    assert isinstance(ranked[0], ScoredCandidate)
 
+    # return_policy is now a WIRED feature: weights exist, but without a
+    # policies map every raw value is missing -> 0.0 contributions, stable
+    # id-ascending order (never a manufactured winner)
+    assert feature_weights(policy_only) == {"return_policy": 1.0}
+    ranked = await score_candidates([b, a], policy_only)
+    assert [s.product.id for s in ranked] == ["A1", "B2"]
+    assert all(s.score == 0.0 and s.score_breakdown == {"return_policy": 0.0} for s in ranked)
 
 async def test_gaming_preference_ranks_higher_benchmark_first(db_session) -> None:
     weak_gpu = _product("G1", price=50000, battery=18.0, gaming=1800)
@@ -174,3 +181,64 @@ async def test_gaming_preference_ranks_higher_benchmark_first(db_session) -> Non
 
     assert [s.product.id for s in ranked] == ["G2", "G1"]
     assert ranked[0].score_breakdown["gaming"] == pytest_approx(1.0)
+
+
+# --- machine-checkable evaluation payload ---------------------------------------
+
+
+async def test_scored_audit_carries_arithmetic_evaluation(db_session) -> None:
+    """The judge-facing contract: optimizer_scored must carry derived_weights
+    (summing to 1.0), per-candidate raw/normalized values with a human-readable
+    weighted-sum calculation string, and the tiebreaker flag -- so anyone can
+    re-derive the winner with a calculator, no model required."""
+    a = _product("A1", price=100, battery=5.0)
+    b = _product("B2", price=300, battery=15.0)
+    intent = Intent(raw_message="q", soft_preferences={"battery_life": 0.6, "price": 0.4})
+
+    ranked = await score_candidates([a, b], intent, session_id="eval-payload")
+    ev = (
+        await db_session.scalars(
+            select(AuditEventModel).where(
+                AuditEventModel.session_id == "eval-payload",
+                AuditEventModel.step == "optimizer_scored",
+            )
+        )
+    ).first()
+
+    detail = ev.detail
+    weights = detail["derived_weights"]
+    assert math.isclose(sum(weights.values()), 1.0, abs_tol=1e-9)
+    assert weights == {"battery": pytest_approx(0.6), "price": pytest_approx(0.4)}
+
+    evaluated = detail["candidates_evaluated"]
+    assert [c["product_id"] for c in evaluated] == ["B2", "A1"]  # ranked order
+    winner = evaluated[0]
+    assert winner["raw"] == {"battery": 15.0, "price": 300.0}  # true rupees, not negated
+    assert winner["normalized"] == {"battery": 1.0, "price": 0.0}
+    # the calculation string IS the score, term for term
+    assert winner["calculation"] == f"battery (1.000 x 0.600) + price (0.000 x 0.400) = {winner['score']:.3f}"
+    assert winner["score"] == pytest_approx(ranked[0].score)
+    assert detail["tiebreaker_applied"] is False
+
+
+async def test_evaluation_flags_tiebreak_on_equal_scores(db_session) -> None:
+    """Identical candidates -> identical scores -> the id-ascending tiebreak
+    decided the winner, and the payload says so explicitly."""
+    a = _product("A1", price=100, battery=5.0)
+    b = _product("B2", price=100, battery=5.0)
+    intent = Intent(raw_message="q", soft_preferences={"price": 1.0})
+
+    ranked = await score_candidates([a, b], intent, session_id="eval-tie")
+    ev = (
+        await db_session.scalars(
+            select(AuditEventModel).where(
+                AuditEventModel.session_id == "eval-tie",
+                AuditEventModel.step == "optimizer_scored",
+            )
+        )
+    ).first()
+
+    assert ranked[0].product.id == "A1"  # documented tiebreak
+    assert ranked[0].score == ranked[1].score
+    assert ev.detail["tiebreaker_applied"] is True
+    assert [c["product_id"] for c in ev.detail["candidates_evaluated"]] == ["A1", "B2"]

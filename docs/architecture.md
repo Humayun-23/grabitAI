@@ -49,7 +49,9 @@ load-bearing for the pitch (PROJECT_CONTEXT.md §11).
 ## Data model (Postgres)
 
 - `merchants`, `products`, `variants`, `policies`, `fulfillment_options` — the
-  TechBazaar catalog (10 laptops, 3 accessories), seeded by
+  federated catalog — 3 verified merchants, 12 laptops (TechBazaar's 10 plus
+  the same "Laptop B" sold by Apex Tech Store at ₹56,000 and QuickDeals
+  Electronics at ₹53,500) and 3 accessories — seeded by
   `python -m app.scripts.seed`.
 - `delegated_policies` — one bounded delegation per buyer session:
   `max_transaction_amount`, `allowed_categories`,
