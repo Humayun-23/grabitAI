@@ -1,0 +1,97 @@
+"""Razorpay test-mode client wrapper.
+
+Thin seam over the Razorpay Python SDK. Everything money-adjacent funnels
+through here; only transaction_controller (and the webhook routes) may import
+this module -- AGENTS.md hard architectural rule.
+
+Amount convention: this codebase speaks rupees (floats/Decimals); Razorpay's
+API speaks paise (integers). create_order() converts at the boundary and
+nowhere else.
+
+Signature schemes (documented by Razorpay, verified server-side ALWAYS):
+- Checkout callback: HMAC-SHA256("{order_id}|{payment_id}", key_secret)
+  compared to the handler-reported signature.
+- Webhooks:        HMAC-SHA256(raw_request_body, webhook_secret) compared to
+  the X-Razorpay-Signature header. A missing/empty secret fails CLOSED.
+"""
+
+import hashlib
+import hmac
+import logging
+from decimal import Decimal
+
+from app.core.config import get_settings
+
+logger = logging.getLogger("grabitai.razorpay")
+
+_client = None
+
+
+class RazorpayError(RuntimeError):
+    """Raised for configuration problems or SDK failures on our side."""
+
+
+def _get_client():
+    global _client
+    settings = get_settings()
+    if not settings.razorpay_key_id or not settings.razorpay_key_secret:
+        raise RazorpayError(
+            "RAZORPAY_KEY_ID/RAZORPAY_KEY_SECRET not configured; cannot talk to Razorpay."
+        )
+    if _client is None:
+        import razorpay  # lazy: only needed when payments are actually set up
+
+        _client = razorpay.Client(auth=(settings.razorpay_key_id, settings.razorpay_key_secret))
+    return _client
+
+
+def _to_paise(amount) -> int:
+    value = Decimal(str(amount)) * 100
+    paise = int(value)
+    if value != paise:  # never silently round money
+        raise RazorpayError(f"Amount {amount} has sub-paise precision")
+    return paise
+
+
+def _hmac_hex(message: bytes | str, secret: str) -> str:
+    data = message if isinstance(message, bytes) else message.encode()
+    return hmac.new(secret.encode(), data, hashlib.sha256).hexdigest()
+
+
+async def create_order(amount, currency: str = "INR", receipt_id: str = "") -> dict:
+    """Create a Razorpay order. `amount` is in RUPEES; returns the order dict
+    (id/status/amount in paise)."""
+    client = _get_client()
+    order = client.order.create(
+        {
+            "amount": _to_paise(amount),
+            "currency": currency,
+            "receipt": receipt_id,
+            "payment_capture": 1,  # auto-capture on payment in test mode flows
+        }
+    )
+    logger.info("razorpay order created: %s for receipt %s", order.get("id"), receipt_id)
+    return order
+
+
+def verify_payment_signature(payment_id: str, order_id: str, signature: str) -> bool:
+    """Checkout-callback scheme: HMAC(order_id|payment_id) vs key_secret."""
+    secret = get_settings().razorpay_key_secret
+    expected = _hmac_hex(f"{order_id}|{payment_id}", secret)
+    return hmac.compare_digest(expected, signature or "")
+
+
+def verify_webhook_signature(raw_body: bytes, signature: str) -> bool:
+    """Webhook scheme: HMAC(raw body) vs webhook_secret. Fails closed."""
+    secret = get_settings().razorpay_webhook_secret
+    if not secret:
+        logger.warning("webhook rejected: RAZORPAY_WEBHOOK_SECRET not configured")
+        return False
+    return hmac.compare_digest(_hmac_hex(raw_body, secret), signature or "")
+
+
+def get_payment_status(payment_id: str) -> str:
+    """Fetch authoritative payment status from Razorpay ('captured', ...)."""
+    client = _get_client()
+    payment = client.payment.fetch(payment_id)
+    return payment.get("status", "unknown")

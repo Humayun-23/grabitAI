@@ -1,7 +1,9 @@
 from fastapi import APIRouter
 
-from app.api.routes import commerce, health
+from app.api.routes import commerce, health, payments
 
 api_router = APIRouter()
 api_router.include_router(health.router)
 api_router.include_router(commerce.router)
+api_router.include_router(payments.webhook_router)
+api_router.include_router(payments.checkout_router)

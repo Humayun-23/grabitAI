@@ -1,4 +1,4 @@
-"""Delegated policies and audit trail persistence."""
+"""Delegated policies, orders, and audit trail persistence."""
 
 from datetime import datetime
 
@@ -39,3 +39,29 @@ class AuditEventModel(Base):
     event_type: Mapped[str] = mapped_column(String(64))
     message: Mapped[str] = mapped_column(Text)
     detail: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class OrderModel(Base):
+    """One gated purchase attempt and its payment lifecycle.
+
+    reserved -> awaiting_payment -> confirmed | failed.
+    A failed order releases its reservation; stock only becomes a committed
+    sale on `confirmed`, which requires a signature-verified Razorpay event.
+    """
+
+    __tablename__ = "orders"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # also the Razorpay receipt
+    policy_id: Mapped[str] = mapped_column(String(64))
+    variant_id: Mapped[str] = mapped_column(String(64), index=True)
+    product_id: Mapped[str] = mapped_column(String(64), index=True)
+    amount: Mapped[float] = mapped_column(Numeric(12, 2))
+    currency: Mapped[str] = mapped_column(String(8), default="INR")
+    status: Mapped[str] = mapped_column(String(24), index=True)
+    razorpay_order_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    razorpay_payment_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    failure_reason: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

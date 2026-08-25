@@ -1,0 +1,113 @@
+"""Payment HTTP surface: Razorpay webhooks + checkout callback verification.
+
+These routes are the ONLY paths that confirm an order, and both require a
+verified signature before touching order state:
+- POST /api/webhooks/razorpay  -- server-to-server events (HMAC of the raw
+  body against RAZORPAY_WEBHOOK_SECRET)
+- POST /api/checkout/verify    -- Checkout widget callback (HMAC of
+  "order_id|payment_id" against key_secret), per Razorpay's documented scheme
+
+A verified payment.captured confirms; payment.failed or any signature/
+amount mismatch fails the order AND releases its inventory reservation.
+"""
+
+import json
+import logging
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.db import get_db
+from app.models.transaction import OrderModel
+from app.services import audit_trail, razorpay_client, transaction_controller
+
+logger = logging.getLogger("grabitai.payments")
+
+webhook_router = APIRouter(prefix="/api/webhooks", tags=["webhooks"])
+checkout_router = APIRouter(prefix="/api/checkout", tags=["checkout"])
+
+
+class CheckoutVerifyRequest(BaseModel):
+    razorpay_order_id: str
+    razorpay_payment_id: str
+    signature: str
+
+
+def _payment_entity(event: dict) -> dict:
+    return (event.get("payload", {}).get("payment", {}) or {}).get("entity", {}) or {}
+
+
+async def _order_amount_paise(session: AsyncSession, razorpay_order_id: str) -> Decimal | None:
+    row = await session.execute(
+        select(OrderModel.amount).where(OrderModel.razorpay_order_id == razorpay_order_id)
+    )
+    amount = row.scalar_one_or_none()
+    return Decimal(str(amount)) * 100 if amount is not None else None
+
+
+@webhook_router.post("/razorpay")
+async def razorpay_webhook(request: Request, session: AsyncSession = Depends(get_db)) -> dict:
+    raw = await request.body()
+    signature = request.headers.get("x-razorpay-signature", "")
+
+    if not razorpay_client.verify_webhook_signature(raw, signature):
+        await audit_trail.log_event(
+            session,
+            event_type="webhook_rejected",
+            message="Razorpay webhook rejected: signature verification failed.",
+            detail={"signature_prefix": signature[:16]},
+        )
+        await session.commit()
+        return {"status": "invalid_signature"}
+
+    try:
+        event = json.loads(raw)
+    except json.JSONDecodeError:
+        await session.commit()
+        return {"status": "ignored", "reason": "unparseable body"}
+
+    event_type = event.get("event", "")
+    payment = _payment_entity(event)
+    rp_order_id = payment.get("order_id") or ""
+    rp_payment_id = payment.get("id") or ""
+    if event_type not in {"payment.captured", "payment.failed"} or not (rp_order_id and rp_payment_id):
+        await session.commit()
+        return {"status": "ignored", "reason": f"unsupported event {event_type!r}"}
+
+    if event_type == "payment.captured":
+        expected_paise = await _order_amount_paise(session, rp_order_id)
+        reported = payment.get("amount")
+        if expected_paise is not None and reported is not None and Decimal(str(reported)) != expected_paise:
+            result = await transaction_controller.fail_payment(
+                rp_order_id,
+                reason=f"captured amount {reported} != ordered {expected_paise} paise",
+                session=session,
+            )
+            await session.commit()
+            return {"status": "amount_mismatch", **result}
+        result = await transaction_controller.confirm_payment(rp_order_id, rp_payment_id, session=session)
+    else:
+        reason = str(payment.get("error_description") or payment.get("status") or "payment failed")
+        result = await transaction_controller.fail_payment(rp_order_id, reason=reason, session=session)
+
+    await session.commit()
+    logger.info("webhook %s for %s -> %s", event_type, rp_order_id, result.get("status"))
+    return {"status": "ok", "outcome": result.get("status"), "order_id": result.get("order_id")}
+
+
+@checkout_router.post("/verify")
+async def checkout_verify(
+    payload: CheckoutVerifyRequest, session: AsyncSession = Depends(get_db)
+) -> dict:
+    """Checkout widget callback: verify HMAC(order|payment), then confirm/fail."""
+    result = await transaction_controller.verify_and_confirm_checkout(
+        payload.razorpay_order_id,
+        payload.razorpay_payment_id,
+        payload.signature,
+        session=session,
+    )
+    await session.commit()
+    return result

@@ -1,18 +1,15 @@
-"""Policy engine + transaction controller tests: the gated money path."""
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import VariantModel
 from app.models.transaction import AuditEventModel, DelegatedPolicyModel
 from app.schemas.transaction import DelegatedPolicy, ProposedAction
-from app.services import policy_engine
+from app.services import policy_engine, razorpay_client
 from app.services.transaction_controller import execute
-
-MERCHANT = "m-techbazaar"
-VARIANT = "V-LP-TB-01-BASE"  # BatteryMax Pro 14 base: INR 52,990, qty 12 seeded
 
 
 def make_policy(**overrides) -> DelegatedPolicy:
@@ -37,6 +34,16 @@ def make_action(**overrides) -> ProposedAction:
         merchant_verified=True,
     )
     return ProposedAction(**(defaults | overrides))
+
+
+@pytest.fixture
+def fake_create_order(monkeypatch: pytest.MonkeyPatch):
+    """Stand in for the real Razorpay API so unit tests never touch network."""
+
+    async def _fake(amount, currency="INR", receipt_id=""):
+        return {"id": f"order_fake_{receipt_id[-12:]}", "status": "created", "amount": int(amount * 100)}
+
+    monkeypatch.setattr(razorpay_client, "create_order", _fake)
 
 
 async def insert_policy(session: AsyncSession, policy: DelegatedPolicy) -> None:

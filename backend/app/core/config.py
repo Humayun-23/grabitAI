@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     anthropic_base_url: str = ""  # set for Anthropic-compatible gateways
     anthropic_model: str = "claude-sonnet-4-6"
     razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""  # set in the Razorpay dashboard per webhook
 
 
 @lru_cache
