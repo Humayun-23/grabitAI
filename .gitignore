@@ -1,0 +1,16 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ompignore
+
+# Node
+node_modules/
+dist/
+
+# Env & OS
+.env
+.env.*
+.DS_Store

@@ -1,0 +1,84 @@
+[
+  {
+    "id": "LP-001",
+    "merchant_id": "m-techzone",
+    "name": "TechZone NovaBook 14 Laptop",
+    "description": "Thin 14-inch laptop with 16GB RAM and 512GB SSD. All-day battery.",
+    "category": "laptops",
+    "price": 52999.0,
+    "currency": "INR",
+    "images": ["https://cdn.techzone.example/novabook-1.jpg", "https://cdn.techzone.example/novabook-2.jpg"],
+    "ram": "16GB",
+    "storage": "512GB SSD",
+    "battery_life": "11 hours",
+    "gaming_benchmark_score": 3200
+  },
+  {
+    "product_id": "LP-002",
+    "seller_id": "m-gadgethub",
+    "title": "PixelBook Air 13 Ultrabook",
+    "cost": "₹57,990",
+    "details": "Lightweight ultrabook for students"
+  },
+  {
+    "id": "LP-003",
+    "merchant": "m-storex",
+    "name": "Storex Gamer 15 Laptop",
+    "price": "52,000",
+    "ram": 16,
+    "storage": "1TB HDD",
+    "battery_life": "up to 7 hrs"
+  },
+  {
+    "id": "LP-004",
+    "merchant_id": "m-compusmart",
+    "name": "CompuSmart StudyBook Laptop",
+    "price": "Rs. 44,999",
+    "specs": "8 GB RAM, 256 GB storage, 9 hour battery life"
+  },
+  {
+    "id": "LP-005",
+    "merchant_id": "m-megamart",
+    "name": "MegaBook Notebook 15",
+    "base_price": 61000
+  },
+  {
+    "sku": "LP-006",
+    "vendor": "m-northline",
+    "item_name": "NorthLine WorkPro 14 Notebook",
+    "amount": "61,499.50 INR",
+    "image": "workpro.png"
+  },
+  {
+    "id": "LP-007",
+    "merchant_id": "m-southedge",
+    "name": "SouthEdge SlimBook Laptop",
+    "price": "$649.99",
+    "currency": "USD",
+    "desc": "Portable laptop, 16 GB RAM configuration",
+    "memory": "16 GB RAM",
+    "disk": "512 gb ssd nvme"
+  },
+  {
+    "listing_id": "LP-008",
+    "seller": "m-eastvale",
+    "product_name": "Eastvale Campus 15 laptop",
+    "mrp": "₹38,499",
+    "photos": ["campus-front.jpg", "campus-side.jpg"],
+    "battery_backup": "10hrs"
+  },
+  {
+    "id": "LP-009",
+    "merchant_id": "m-westport",
+    "name": "WestPort Creator 16 Laptop",
+    "price": 89990,
+    "summary": "Content creation laptop with strong GPU",
+    "graphics_benchmark": 5400
+  },
+  {
+    "sku": "LP-010",
+    "vendor": "m-zenith",
+    "item": "Zenith Z1 gaming laptop",
+    "amount": "₹89,000"
+  }
+]
