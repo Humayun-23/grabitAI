@@ -19,6 +19,7 @@ CANONICAL_ALIASES: dict[str, str] = {
     "laptop": "laptop",
     "accessories": "accessory",
     "accessory": "accessory",
+    "accessorie": "accessory",  # legacy malformed form, self-heals on read
     "batteries": "battery",
     "battery": "battery",
     "electronics": "electronics",  # mass noun: canonical keeps its plural form

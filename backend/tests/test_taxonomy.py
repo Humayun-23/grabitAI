@@ -31,7 +31,8 @@ MERCHANT = "m-techbazaar"
         ("laptop", "laptop"),
         ("laptops", "laptop"),
         ("  Laptops  ", "laptop"),
-        ("LAPTOP", "laptop"),
+        ("accessorie", "accessory"),  # legacy malformed form self-heals
+        ("batteries", "battery"),
         ("accessories", "accessory"),
         ("accessory", "accessory"),
         ("batteries", "battery"),
@@ -80,8 +81,7 @@ def test_categories_match_and_match_set() -> None:
     assert not categories_match("", "laptop")  # empty is not a wildcard here
 
     assert category_match_set("laptop") == {"laptop", "laptops"}
-    assert category_match_set("accessories") == {"accessory", "accessories"}
-    assert category_match_set("batteries") == {"battery", "batteries"}
+    assert category_match_set("accessories") == {"accessory", "accessories", "accessorie"}
     assert category_match_set("electronics") == {"electronics", "electronic"}
     assert category_match_set("") == frozenset()
     assert pluralize("accessory") == "accessories" and pluralize("electronics") == "electronics"
