@@ -1,4 +1,4 @@
-# AgentCommerce — Project Context
+# grabitAI — Project Context
 
 ## 0. Buildathon Track
 
@@ -10,7 +10,7 @@ Why now: NPCI's UAP and the global protocol race (ACP, AP2, x402) make agent-to-
 
 **THE BAR (judging criteria):** Every money action must be explainable, bounded, and gated. Must show the audit trail. Must show one failure handled gracefully.
 
-AgentCommerce targets the "agent-readable catalog" example direction, but is scoped to also demonstrate revenue growth (see Layer 2.5 below) rather than infrastructure alone — the track title rewards both halves, not just "transactable end to end."
+grabitAI targets the "agent-readable catalog" example direction, but is scoped to also demonstrate revenue growth (see Layer 2.5 below) rather than infrastructure alone — the track title rewards both halves, not just "transactable end to end."
 
 Two things follow from this for how the rest of this doc should be read:
 
@@ -19,7 +19,7 @@ Two things follow from this for how the rest of this doc should be read:
 
 ## 1. What Are We Building?
 
-**AgentCommerce** is an AI-native commerce layer that allows ordinary merchants to become **discoverable, understandable, and transactable by AI buyers**.
+**grabitAI** is an AI-native commerce layer that allows ordinary merchants to become **discoverable, understandable, and transactable by AI buyers**.
 
 Today, most e-commerce systems are designed around a human browsing a website or app:
 
@@ -44,7 +44,7 @@ Human
   ↓
 AI Buyer
   ↓
-AgentCommerce
+grabitAI
   ↓
 Merchant Catalog / Inventory / Policies
   ↓
@@ -93,13 +93,13 @@ Therefore, there are two missing pieces:
 1. **A machine-readable commerce interface for merchants.**
 2. **A safe decision and transaction layer for AI buyers.**
 
-AgentCommerce is designed to provide both.
+grabitAI is designed to provide both.
 
 ---
 
 ## 3. Core Product Concept
 
-AgentCommerce has three major layers.
+grabitAI has three major layers.
 
 ### Layer 1 — Dynamic Agent Commerce Schema
 
@@ -191,7 +191,7 @@ Excellent return policy
 
 A generic price-based shopping agent would choose A.
 
-AgentCommerce may choose B because it better satisfies the user's stated priorities.
+grabitAI may choose B because it better satisfies the user's stated priorities.
 
 **The scoring must be a transparent, inspectable weighted rubric — not a black-box model.** The AI derives weights from the stated intent, then shows the arithmetic:
 
@@ -229,6 +229,10 @@ Rules:
 - The upsell is **offered**, never auto-added. The user (or the delegated policy) must confirm it.
 - The upsell still passes through the same bounded/gated transaction check as the primary purchase (Layer 3) — it does not get a separate, looser path.
 - The upsell pass is logged in the audit trail as its own decision step, with its own explanation ("suggested because X").
+- This pass is deterministic — a DB lookup against accessory_for_categories
+(and optionally co-purchase stats), never an LLM call. Keeping it
+algorithmic keeps the "explainable and bounded" story consistent across
+every money-adjacent decision, not just the transaction controller.
 
 This is what lets the demo satisfy both halves of the track ("grow revenue" and "make the merchant transactable"), instead of only the second.
 
@@ -293,7 +297,7 @@ The AI buyer should:
 
 The merchant should not need to build an AI product from scratch.
 
-AgentCommerce acts as a translation layer between an ordinary merchant system and AI buyers.
+grabitAI acts as a translation layer between an ordinary merchant system and AI buyers.
 
 ```text
 Merchant's Existing Data
@@ -309,7 +313,7 @@ Agent-Readable Merchant Interface
 
 The merchant's existing catalog may be incomplete or inconsistent.
 
-AgentCommerce can normalize and enrich it while clearly distinguishing between:
+grabitAI can normalize and enrich it while clearly distinguishing between:
 
 ```text
 Merchant-provided facts
@@ -448,7 +452,7 @@ The AI never receives raw database access.
 
 ## 9. Intent-Aware Shopping
 
-A central idea of AgentCommerce is that **the best product is not universally defined**.
+A central idea of grabitAI is that **the best product is not universally defined**.
 
 The best product depends on the buyer's intent.
 
@@ -486,7 +490,7 @@ Product ranking
 Recommendation
 ```
 
-AgentCommerce continues:
+grabitAI continues:
 
 ```text
 User intent
@@ -832,11 +836,11 @@ If time allows after the core flow above is solid, the next priority (in order) 
 
 ## 19. Final Product Statement
 
-> **AgentCommerce is a merchant-to-AI commerce layer that transforms ordinary catalogs into dynamic, machine-readable commerce interfaces and enables AI buyers to make intent-aware purchasing decisions and execute safe, bounded Razorpay transactions end to end.**
+> **grabitAI is a merchant-to-AI commerce layer that transforms ordinary catalogs into dynamic, machine-readable commerce interfaces and enables AI buyers to make intent-aware purchasing decisions and execute safe, bounded Razorpay transactions end to end.**
 
 ### The key idea
 
-**Traditional e-commerce is designed for humans to browse. AgentCommerce is designed for AI to understand, decide, and transact.**
+**Traditional e-commerce is designed for humans to browse. grabitAI is designed for AI to understand, decide, and transact.**
 
 ---
 
