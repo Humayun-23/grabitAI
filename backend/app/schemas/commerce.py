@@ -93,6 +93,9 @@ class Product(ProvenanceTracker):
     currency: str = "INR"
     images: list[str] = []
     extensions: dict[str, Any] = {}
+    # Categories this product is an accessory/complement FOR, e.g. a laptop
+    # sleeve carries ["laptops"]. Empty for ordinary products.
+    accessory_for_categories: list[str] = []
 
     @model_validator(mode="after")
     def _coerce_electronics_extension(self) -> "Product":

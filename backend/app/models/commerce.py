@@ -30,6 +30,7 @@ class ProductModel(Base):
     currency: Mapped[str] = mapped_column(String(8), default="INR")
     images: Mapped[list] = mapped_column(JSON, default=list)
     extensions: Mapped[dict] = mapped_column(JSON, default=dict)
+    accessory_for_categories: Mapped[list] = mapped_column(JSON, default=list)
     provenance: Mapped[dict] = mapped_column(JSON, default=dict)
 
 

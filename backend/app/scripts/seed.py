@@ -43,11 +43,12 @@ def _product(entry: dict[str, Any], merchant_id: str) -> list[Base]:
             merchant_id=merchant_id,
             name=entry["name"],
             description=entry["description"],
-            category="laptops",
+            category=entry.get("category", "laptops"),
             base_price=Decimal(str(entry["base_price"])),
             currency="INR",
             images=[f"https://cdn.techbazaar.example/{pid.lower()}-1.jpg"],
-            extensions={"electronics": entry["electronics"]},
+            extensions={"electronics": entry["electronics"]} if "electronics" in entry else {},
+            accessory_for_categories=entry.get("accessory_for_categories", []),
             provenance={},
         ),
         PolicyModel(product_id=pid, **entry["policy"]),
@@ -56,7 +57,7 @@ def _product(entry: dict[str, Any], merchant_id: str) -> list[Base]:
         VariantModel(
             id=v["id"],
             product_id=pid,
-            attributes={"config": v["config"], "ram_gb": entry["electronics"]["ram_gb"]},
+            attributes={"config": v["config"]},
             price_delta=Decimal(str(v.get("price_delta", 0))),
             stock_qty=v["stock_qty"],
             restock_eta=v.get("restock_eta"),
@@ -193,11 +194,50 @@ CATALOG: list[dict[str, Any]] = [
     },
 ]
 
+# Accessories/complements for the Layer 2.5 upsell pass. They are real,
+# purchasable products (own policy/fulfillment/variant), tagged with the
+# categories they complement.
+ACCESSORIES: list[dict[str, Any]] = [
+    {
+        "id": "AC-TB-SLEEVE",
+        "name": "TechBazaar Laptop Sleeve 14",
+        "description": "Padded neoprene sleeve sized for 13-14 inch laptops.",
+        "category": "accessories",
+        "accessory_for_categories": ["laptops"],
+        "base_price": 1299,
+        "policy": EXCELLENT_POLICY,
+        "fulfillment": STANDARD_ONLY,
+        "variants": [{"id": "V-AC-TB-SLEEVE", "config": "14-inch", "stock_qty": 40}],
+    },
+    {
+        "id": "AC-TB-MOUSE",
+        "name": "TechBazaar Wireless Mouse",
+        "description": "Silent-click 2.4GHz wireless mouse with USB receiver.",
+        "category": "accessories",
+        "accessory_for_categories": ["laptops"],
+        "base_price": 1499,
+        "policy": AVERAGE_POLICY,
+        "fulfillment": STANDARD_ONLY,
+        "variants": [{"id": "V-AC-TB-MOUSE", "config": "graphite", "stock_qty": 25}],
+    },
+    {
+        "id": "AC-TB-STAND",
+        "name": "TechBazaar Aluminium Laptop Stand",
+        "description": "Adjustable aluminium stand; improves ergonomics and cooling.",
+        "category": "accessories",
+        "accessory_for_categories": ["laptops"],
+        "base_price": 1899,
+        "policy": AVERAGE_POLICY,
+        "fulfillment": STANDARD_ONLY,
+        "variants": [{"id": "V-AC-TB-STAND", "config": "silver", "stock_qty": 18}],
+    },
+]
+
 
 def seed_rows() -> list[Base]:
     merchant = _merchant_row()
     rows: list[Base] = [merchant]
-    for entry in CATALOG:
+    for entry in CATALOG + ACCESSORIES:
         rows.extend(_product(entry, merchant.id))
     return rows
 
@@ -211,7 +251,7 @@ async def seed(session: AsyncSession) -> None:
                 if isinstance(row, model):
                     session.add(row)
             await session.flush()
-    logger.info("seeded %d product(s) for TechBazaar", len(CATALOG))
+    logger.info("seeded %d product(s) for TechBazaar", len(CATALOG) + len(ACCESSORIES))
 
 
 async def main() -> None:
@@ -221,7 +261,7 @@ async def main() -> None:
     async with session_factory() as session:
         await seed(session)
     await engine.dispose()
-    print(f"Seeded 'TechBazaar' with {len(CATALOG)} laptops.")
+    print(f"Seeded 'TechBazaar' with {len(CATALOG)} laptops and {len(ACCESSORIES)} accessories.")
 
 
 if __name__ == "__main__":
