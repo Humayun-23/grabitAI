@@ -83,9 +83,7 @@ def _normalize_preferences(raw: Any) -> dict[str, float]:
         if isinstance(value, int | float) and not isinstance(value, bool) and value > 0
     }
     total = sum(cleaned.values())
-    if total <= 0:
-        return {}
-    return {key: round(weight / total, 6) for key, weight in cleaned.items()}
+    return {key: weight / total for key, weight in cleaned.items()}
 
 
 def intent_from_llm_payload(payload: dict[str, Any], user_message: str) -> Intent:
@@ -106,7 +104,11 @@ def _get_client():
         raise RuntimeError("ANTHROPIC_API_KEY not configured; set it in the environment or backend/.env")
     from anthropic import AsyncAnthropic  # lazy: only needed when actually extracting
 
-    return AsyncAnthropic(api_key=settings.anthropic_api_key)
+    return (
+        AsyncAnthropic(api_key=settings.anthropic_api_key, base_url=settings.anthropic_base_url)
+        if settings.anthropic_base_url
+        else AsyncAnthropic(api_key=settings.anthropic_api_key)
+    )
 
 
 async def extract_intent(user_message: str, *, client: Any | None = None) -> Intent:
@@ -117,11 +119,9 @@ async def extract_intent(user_message: str, *, client: Any | None = None) -> Int
     """
     anthropic_client = client if client is not None else _get_client()
     settings = get_settings()
-
     response = await anthropic_client.messages.create(
         model=settings.anthropic_model,
         max_tokens=1024,
-        temperature=0,
         system=SYSTEM_PROMPT,
         messages=[{"role": "user", "content": user_message}],
     )

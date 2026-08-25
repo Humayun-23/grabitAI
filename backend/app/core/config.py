@@ -12,6 +12,7 @@ class Settings(BaseSettings):
 
     razorpay_key_id: str = ""
     anthropic_api_key: str = ""
+    anthropic_base_url: str = ""  # set for Anthropic-compatible gateways
     anthropic_model: str = "claude-sonnet-4-6"
     razorpay_key_secret: str = ""
 
