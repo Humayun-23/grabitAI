@@ -25,6 +25,8 @@ Razorpay Python SDK in test mode.
 
 ## Commands
 
+Python commands run from `backend/`; `docker-compose.yml` lives at the repo root.
+
 - `docker-compose up` — app + postgres + redis
 - `pytest` — run all tests; write/run tests for every service you add
 - `ruff check .` — lint before considering anything done
@@ -59,6 +61,10 @@ finding a workaround.
 - Optimizer scoring must stay pure arithmetic over normalized features —
   no LLM calls inside `optimizer.py`. Intent extraction is the only place
   an LLM call is allowed in the AI buyer path.
+- Upsell/cross-sell suggestions (upsell.py) must be algorithmic DB lookups
+  (accessory_for_categories match, co-purchase frequency, etc.) — no LLM
+  call in this path either. Only intent_extraction.py is allowed to call
+  the LLM.
 - New Pydantic schemas go in `app/schemas/`, SQLAlchemy models in
   `app/models/` — don't conflate the two into one file.
 - Write pytest tests alongside every service function you add. Don't mark a

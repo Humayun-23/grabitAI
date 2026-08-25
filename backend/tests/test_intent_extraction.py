@@ -126,6 +126,82 @@ async def test_live_call_requires_api_key(monkeypatch: pytest.MonkeyPatch) -> No
         await extract_intent(QUERY_1)
 
 
+# --- scripted fixture queries through a mocked LLM (CI-safe) -----------------
+
+MOCKED_LLM_PAYLOADS: dict[str, dict] = {
+    QUERY_1: {
+        "category": "laptops",
+        "hard_constraints": {"max_price": 60000},
+        "soft_preferences": {
+            "battery_life": 0.45,
+            "price": 0.3,
+            "gaming_performance": 0.15,
+            "merchant_reliability": 0.1,
+        },
+    },
+    QUERY_2: {
+        "category": "phone",
+        "hard_constraints": {},
+        "soft_preferences": {"price": 0.8, "merchant_reliability": 0.2},
+    },
+    QUERY_3: {
+        "category": "",
+        "hard_constraints": {},
+        "soft_preferences": {
+            "easy_returns": 0.5,
+            "refund_flexibility": 0.2,
+            "merchant_reliability": 0.2,
+            "price": 0.1,
+        },
+    },
+}
+
+
+class TestMockedScriptedQueries:
+    """Same directional assertions as TestLiveFixtureQueries, but the
+    Anthropic response is stubbed so they run in CI without an API key."""
+
+    @pytest.fixture(scope="class")
+    @classmethod
+    async def intents(cls) -> dict[str, Intent]:
+        return {
+            q: await extract_intent(q, client=_fake_client(MOCKED_LLM_PAYLOADS[q]))
+            for q in (QUERY_1, QUERY_2, QUERY_3)
+        }
+
+    async def test_payloads_validate_against_intent_schema(self, intents: dict[str, Intent]) -> None:
+        for query, intent in intents.items():
+            assert isinstance(intent, Intent)
+            reparsed = Intent.model_validate(intent.model_dump())
+            assert reparsed.category == intent.category
+            assert reparsed.raw_message == query
+            assert math.isclose(sum(intent.soft_preferences.values()), 1.0, abs_tol=1e-6)
+
+    async def test_query_1_laptop_budget_battery_over_gaming(self, intents: dict[str, Intent]) -> None:
+        intent = intents[QUERY_1]
+        assert "laptop" in intent.category
+        assert intent.hard_constraints.get("max_price") == 60000
+        battery = weight_of(intent, "batter")
+        gaming = weight_of(intent, "gaming")
+        assert battery > gaming, f"weights={intent.soft_preferences}"
+        assert math.isclose(sum(intent.soft_preferences.values()), 1.0, abs_tol=1e-6)
+
+    async def test_query_2_phone_with_price_dominant(self, intents: dict[str, Intent]) -> None:
+        intent = intents[QUERY_2]
+        assert intent.category.startswith("phone"), intent.category
+        price = weight_of(intent, "price")
+        assert price > 0 and price == max(intent.soft_preferences.values()), f"weights={intent.soft_preferences}"
+
+    async def test_query_3_no_category_no_price_returns_policy_dominant(self, intents: dict[str, Intent]) -> None:
+        intent = intents[QUERY_3]
+        assert intent.category in CATEGORY_UNSET_VALUES, intent.category
+        assert not any("price" in k for k in intent.hard_constraints), intent.hard_constraints
+        returns = weight_of(intent, *returns_keys())
+        assert returns > 0, f"weights={intent.soft_preferences}"
+        others = [w for k, w in intent.soft_preferences.items() if not any(s in k for s in returns_keys())]
+        assert all(returns >= w for w in others), f"weights={intent.soft_preferences}"
+
+
 # --- live fixture queries (directional assertions only) ----------------------
 
 live_enabled = bool(get_settings().anthropic_api_key)
@@ -134,7 +210,8 @@ live_enabled = bool(get_settings().anthropic_api_key)
 @pytest.mark.skipif(not live_enabled, reason="ANTHROPIC_API_KEY not configured")
 class TestLiveFixtureQueries:
     @pytest.fixture(scope="class")
-    async def intents(self) -> dict[str, Intent]:
+    @classmethod
+    async def intents(cls) -> dict[str, Intent]:
         return {q: await extract_intent(q) for q in (QUERY_1, QUERY_2, QUERY_3)}
 
     async def test_query_1_laptop_budget_battery_over_gaming(self, intents: dict[str, Intent]) -> None:
@@ -160,3 +237,7 @@ class TestLiveFixtureQueries:
         assert returns > 0, f"weights={intent.soft_preferences}"
         others = [w for k, w in intent.soft_preferences.items() if not any(s in k for s in returns_keys())]
         assert all(returns >= w for w in others), f"weights={intent.soft_preferences}"
+
+    async def test_weights_sum_to_one(self, intents: dict[str, Intent]) -> None:
+        for intent in intents.values():
+            assert math.isclose(sum(intent.soft_preferences.values()), 1.0, abs_tol=1e-6)

@@ -44,6 +44,12 @@ def _money(value: Decimal | float | int) -> float:
 async def search_products(
     category: str, max_price: float | None = None, *, session: AsyncSession | None = None
 ) -> list[Product]:
+    """List products in `category`, optionally capped at `max_price`.
+
+    Results are sorted by ascending base_price. Downstream consumers
+    (optimizer candidate ordering) rely on this contract -- do not change
+    the ordering without updating them.
+    """
     async with _session_or(session) as s:
         stmt = select(ProductModel).where(ProductModel.category == category)
         if max_price is not None:
