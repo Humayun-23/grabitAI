@@ -161,9 +161,11 @@ Outcome handlers (signature-verified callers only):
   - checkout callback: `HMAC-SHA256("{order_id}|{payment_id}", key_secret)`
   - webhook: `HMAC-SHA256(raw_body, webhook_secret)`, fails closed when the
     secret is unset.
-- SDK calls are synchronous inside async functions — accepted for the demo
-  (sub-second test-mode calls); the seam makes swapping in an async client
-  or a thread offload a one-file change.
+- Blocking SDK calls (`order.create`, `payment.fetch`) run via
+  `asyncio.to_thread` through dedicated `_*_sync` worker functions — the
+  event loop is never blocked; thread-raised exceptions propagate with cause
+  intact into the single `RazorpayError` normalization. HMAC verification
+  stays on-loop: pure CPU, deterministic, fail-closed.
 
 ### Live trace (`api/routes/audit_stream.py`, `app/static/audit.html`)
 
@@ -239,8 +241,9 @@ three demo-script integration tests asserting exact audit sequences.
 
 ## Known trade-offs / limitations
 
-- Razorpay SDK calls block the event loop briefly (sync SDK); fine for
-  test-mode latency, isolated behind one seam for a future async client.
+- Razorpay SDK calls are offloaded with `asyncio.to_thread`, so the loop
+  never blocks on payment I/O; the sync SDK remains isolated behind the seam
+  if a native async client is wanted later.
 - Automated confirmed-payment paths stub the authoritative status check:
   real capture requires an actual test-mode payment (dashboard/checkout) —
   by design, not a gap; the webhook completes the flow live.

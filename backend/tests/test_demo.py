@@ -105,7 +105,10 @@ def fake_create_order(monkeypatch: pytest.MonkeyPatch):
 
 @pytest.fixture
 def captured_payment(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(razorpay_client, "get_payment_status", lambda payment_id: "captured")
+    async def _captured(payment_id):
+        return "captured"
+
+    monkeypatch.setattr(razorpay_client, "get_payment_status", _captured)
 
 
 @pytest.fixture

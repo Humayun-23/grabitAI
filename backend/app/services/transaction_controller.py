@@ -360,7 +360,7 @@ async def verify_and_confirm_checkout(
         return {**result, "status": "invalid_signature"}
 
     try:
-        status = razorpay_client.get_payment_status(razorpay_payment_id)
+        status = await razorpay_client.get_payment_status(razorpay_payment_id)
     except razorpay_client.RazorpayError as exc:
         result = await fail_payment(
             razorpay_order_id,

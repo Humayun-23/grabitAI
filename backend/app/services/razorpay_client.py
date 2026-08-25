@@ -15,6 +15,7 @@ Signature schemes (documented by Razorpay, verified server-side ALWAYS):
   the X-Razorpay-Signature header. A missing/empty secret fails CLOSED.
 """
 
+import asyncio
 import hashlib
 import hmac
 import logging
@@ -65,20 +66,15 @@ async def create_order(
     """Create a Razorpay order. `amount` is in RUPEES; returns the order dict
     (id/status/amount in paise).
 
-    Every failure of this call -- missing config, missing package, SDK or
-    network error -- crosses this seam as exactly one type (RazorpayError) so
+    The blocking SDK call runs in a worker thread (asyncio.to_thread) so the
+    FastAPI event loop is never blocked. Every failure of this call -- missing
+    config, missing package, SDK or network error -- crosses this seam as
+    exactly one type (RazorpayError, cause preserved) so
     transaction_controller can roll the gate back to a clean state.
     """
-    paise = _to_paise(amount)
+    paise = _to_paise(amount)  # pure arithmetic: stays on the loop
     try:
-        order = _get_client().order.create(
-            {
-                "amount": paise,
-                "currency": currency,
-                "receipt": receipt_id,
-                "payment_capture": 1,  # auto-capture on payment in test mode flows
-            }
-        )
+        order = await asyncio.to_thread(_create_order_sync, paise, currency, receipt_id)
     except RazorpayError:
         raise
     except Exception as exc:  # SDK/network/config failures: one exception type across the seam
@@ -92,6 +88,18 @@ async def create_order(
     )
     logger.info("razorpay order created: %s for receipt %s", order.get("id"), receipt_id)
     return order
+
+
+def _create_order_sync(paise: int, currency: str, receipt_id: str) -> dict:
+    """Blocking SDK call; runs on a worker thread only."""
+    return _get_client().order.create(
+        {
+            "amount": paise,
+            "currency": currency,
+            "receipt": receipt_id,
+            "payment_capture": 1,  # auto-capture on payment in test mode flows
+        }
+    )
 
 
 def verify_payment_signature(payment_id: str, order_id: str, signature: str) -> bool:
@@ -110,16 +118,22 @@ def verify_webhook_signature(raw_body: bytes, signature: str) -> bool:
     return hmac.compare_digest(_hmac_hex(raw_body, secret), signature or "")
 
 
-def get_payment_status(payment_id: str) -> str:
+async def get_payment_status(payment_id: str) -> str:
     """Fetch authoritative payment status from Razorpay ('captured', ...).
 
+    The blocking SDK fetch runs in a worker thread (asyncio.to_thread).
     SDK/network failures cross this seam as RazorpayError, same as
     create_order -- callers fail closed through one exception type."""
     try:
-        payment = _get_client().payment.fetch(payment_id)
+        payment = await asyncio.to_thread(_fetch_payment_sync, payment_id)
     except RazorpayError:
         raise
     except Exception as exc:  # SDK/network failures: one exception type across the seam
         logger.error("razorpay payment fetch failed for %s: %s", payment_id, exc)
         raise RazorpayError(f"{type(exc).__name__}: {exc}") from exc
     return payment.get("status", "unknown")
+
+
+def _fetch_payment_sync(payment_id: str) -> dict:
+    """Blocking SDK call; runs on a worker thread only."""
+    return _get_client().payment.fetch(payment_id)

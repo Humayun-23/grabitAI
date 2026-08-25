@@ -67,9 +67,10 @@ async def _post_webhook(client: AsyncClient, body: bytes, signature: str):
     return await client.post("/api/webhooks/razorpay", content=body, headers={"X-Razorpay-Signature": signature})
 
 
-def test_get_payment_status_wraps_sdk_errors(monkeypatch: pytest.MonkeyPatch) -> None:
-    """SDK failures cross the seam as RazorpayError so the checkout path can
-    fail the order cleanly instead of surfacing a raw exception."""
+async def test_get_payment_status_wraps_sdk_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SDK failures inside the offloaded thread cross the seam as
+    RazorpayError (cause preserved) so the checkout path can fail the order
+    cleanly instead of surfacing a raw exception."""
 
     class _Boom:
         def fetch(self, payment_id):
@@ -77,8 +78,39 @@ def test_get_payment_status_wraps_sdk_errors(monkeypatch: pytest.MonkeyPatch) ->
 
     monkeypatch.setattr(razorpay_client, "_get_client", lambda: SimpleNamespace(payment=_Boom()))
 
-    with pytest.raises(razorpay_client.RazorpayError):
-        razorpay_client.get_payment_status("pay_x")
+    with pytest.raises(razorpay_client.RazorpayError) as excinfo:
+        await razorpay_client.get_payment_status("pay_x")
+    assert isinstance(excinfo.value.__cause__, RuntimeError)
+
+
+
+
+async def test_razorpay_sdk_calls_run_off_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The blocking SDK calls execute on a worker thread, never the event
+    loop thread -- the whole point of the to_thread offload."""
+    import threading
+
+    loop_thread = threading.get_ident()
+    seen: dict[str, int] = {}
+
+    class _Order:
+        def create(self, payload):
+            seen["create"] = threading.get_ident()
+            return {"id": "order_t", "status": "created", "amount": payload["amount"]}
+
+    class _Payment:
+        def fetch(self, payment_id):
+            seen["fetch"] = threading.get_ident()
+            return {"status": "captured"}
+
+    monkeypatch.setattr(razorpay_client, "_get_client", lambda: SimpleNamespace(order=_Order(), payment=_Payment()))
+
+    order = await razorpay_client.create_order(100.0, receipt_id="offloop")
+    status = await razorpay_client.get_payment_status("pay_offloop")
+
+    assert order["id"] == "order_t" and status == "captured"
+    assert seen["create"] != loop_thread
+    assert seen["fetch"] != loop_thread
 
 
 async def _post_checkout(client: AsyncClient, payload: dict):
@@ -289,7 +321,7 @@ async def test_failed_event_after_capture_never_releases_captured_money(
 async def test_checkout_verify_valid_signature_confirms(
     db_session, fake_create_order, payment_secrets, monkeypatch, api_client
 ):
-    def _captured(payment_id):
+    async def _captured(payment_id):
         return "captured"
 
     monkeypatch.setattr(razorpay_client, "get_payment_status", _captured)
@@ -334,7 +366,7 @@ async def test_checkout_verify_bad_signature_fails_and_releases(
 async def test_checkout_verify_uncaptured_payment_fails_and_releases(
     db_session, fake_create_order, payment_secrets, monkeypatch, api_client
 ) -> None:
-    def _authorized(payment_id):
+    async def _authorized(payment_id):
         return "authorized"
 
     monkeypatch.setattr(razorpay_client, "get_payment_status", _authorized)

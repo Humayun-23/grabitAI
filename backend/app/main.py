@@ -26,7 +26,14 @@ def create_app() -> FastAPI:
 
     static_dir = Path(__file__).parent / "static"
     static_dir.mkdir(exist_ok=True)
-    app.mount("/static", StaticFiles(directory=static_dir), name="static")
+    app.mount("/static", StaticFiles(directory=static_dir, html=True), name="static")
+
+    @app.get("/console", include_in_schema=False)
+    @app.get("/demo", include_in_schema=False)
+    async def console():
+        from fastapi.responses import FileResponse
+        return FileResponse(static_dir / "index.html")
+
     app.include_router(audit_stream_router)
 
     return app
