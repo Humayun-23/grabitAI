@@ -1,0 +1,229 @@
+"""Seed the database with TechBazaar and a deliberately varied laptop catalog.
+
+Run: .venv/bin/python -m app.scripts.seed   (from backend/)
+
+Variety is intentional — it is what makes intent-based selection meaningful:
+- high-battery/low-gaming vs low-battery/high-gaming
+- ₹35,000–₹65,000 price spread
+- excellent / average / poor return policies
+- two out-of-stock variants with restock ETAs
+
+The script drops and recreates all tables: dev-only, deterministic.
+"""
+
+import asyncio
+import logging
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.db import Base, engine, session_factory
+from app.models import FulfillmentOptionModel, MerchantModel, PolicyModel, ProductModel, VariantModel
+
+logger = logging.getLogger("grabitai.seed")
+
+def _merchant_row() -> MerchantModel:
+    # Fresh instance per call: ORM objects must never be reused across sessions.
+    return MerchantModel(
+        id="m-techbazaar",
+        name="TechBazaar",
+        verified=True,
+        reliability_score=0.87,
+        return_policy_summary="Window and refund type vary by product; see per-product policy.",
+        avg_fulfillment_days=3,
+    )
+
+
+def _product(entry: dict[str, Any], merchant_id: str) -> list[Base]:
+    pid = entry["id"]
+    rows: list[Base] = [
+        ProductModel(
+            id=pid,
+            merchant_id=merchant_id,
+            name=entry["name"],
+            description=entry["description"],
+            category="laptops",
+            base_price=Decimal(str(entry["base_price"])),
+            currency="INR",
+            images=[f"https://cdn.techbazaar.example/{pid.lower()}-1.jpg"],
+            extensions={"electronics": entry["electronics"]},
+            provenance={},
+        ),
+        PolicyModel(product_id=pid, **entry["policy"]),
+    ]
+    rows += [
+        VariantModel(
+            id=v["id"],
+            product_id=pid,
+            attributes={"config": v["config"], "ram_gb": entry["electronics"]["ram_gb"]},
+            price_delta=Decimal(str(v.get("price_delta", 0))),
+            stock_qty=v["stock_qty"],
+            restock_eta=v.get("restock_eta"),
+        )
+        for v in entry["variants"]
+    ]
+    rows += [
+        FulfillmentOptionModel(product_id=pid, method=f["method"], eta_days=f["eta_days"], cost=Decimal(str(f["cost"])))
+        for f in entry["fulfillment"]
+    ]
+    return rows
+
+
+EXCELLENT_POLICY = {"return_window_days": 30, "refund_type": "full", "cancellation_allowed": True}
+AVERAGE_POLICY = {"return_window_days": 15, "refund_type": "partial", "cancellation_allowed": True}
+POOR_POLICY = {"return_window_days": 7, "refund_type": "none", "cancellation_allowed": False}
+
+STANDARD_EXPRESS = [
+    {"method": "standard", "eta_days": 4, "cost": 0},
+    {"method": "express", "eta_days": 1, "cost": 499},
+]
+STANDARD_ONLY = [{"method": "standard", "eta_days": 5, "cost": 0}]
+
+# (name, price, battery_h, gaming_score, ram, storage, policy, fulfillment, variants)
+CATALOG: list[dict[str, Any]] = [
+    {
+        "id": "LP-TB-01",
+        "name": "BatteryMax Pro 14",
+        "description": "Ultraportable tuned for 18-hour battery life; integrated graphics only.",
+        "base_price": 52990,
+        "electronics": {"ram_gb": 16, "storage_gb": 512, "battery_hours": 18.0, "gaming_benchmark_score": 1800},
+        "policy": EXCELLENT_POLICY,
+        "fulfillment": STANDARD_EXPRESS,
+        "variants": [
+            {"id": "V-LP-TB-01-BASE", "config": "16GB/512GB", "stock_qty": 12},
+            {"id": "V-LP-TB-01-UP", "config": "32GB/1TB", "price_delta": 4000, "stock_qty": 4},
+        ],
+    },
+    {
+        "id": "LP-TB-02",
+        "name": "GameBeast 15",
+        "description": "High-refresh gaming machine; heavy chassis, short battery runtime.",
+        "base_price": 64990,
+        "electronics": {"ram_gb": 16, "storage_gb": 1024, "battery_hours": 4.0, "gaming_benchmark_score": 5800},
+        "policy": POOR_POLICY,
+        "fulfillment": STANDARD_EXPRESS,
+        "variants": [{"id": "V-LP-TB-02-BASE", "config": "16GB/1TB", "stock_qty": 2}],
+    },
+    {
+        "id": "LP-TB-03",
+        "name": "OfficeLite 13",
+        "description": "Budget office ultrabook with all-day endurance.",
+        "base_price": 38999,
+        "electronics": {"ram_gb": 8, "storage_gb": 256, "battery_hours": 16.0, "gaming_benchmark_score": 1200},
+        "policy": AVERAGE_POLICY,
+        "fulfillment": STANDARD_ONLY,
+        "variants": [
+            {"id": "V-LP-TB-03-BASE", "config": "8GB/256GB", "stock_qty": 20},
+            {"id": "V-LP-TB-03-UP", "config": "16GB/512GB", "price_delta": 3500, "stock_qty": 8},
+        ],
+    },
+    {
+        "id": "LP-TB-04",
+        "name": "CreatorBook 16",
+        "description": "Content-creation powerhouse; strong GPU, modest battery.",
+        "base_price": 61500,
+        "electronics": {"ram_gb": 32, "storage_gb": 1024, "battery_hours": 6.0, "gaming_benchmark_score": 5200},
+        "policy": {"return_window_days": 10, "refund_type": "partial", "cancellation_allowed": False},
+        "fulfillment": STANDARD_EXPRESS,
+        "variants": [{"id": "V-LP-TB-04-BASE", "config": "32GB/1TB", "stock_qty": 0, "restock_eta": "2026-09-05"}],
+    },
+    {
+        "id": "LP-TB-05",
+        "name": "StudyAir 14",
+        "description": "Student favourite: light, cool-running, exceptional battery.",
+        "base_price": 44500,
+        "electronics": {"ram_gb": 16, "storage_gb": 512, "battery_hours": 17.0, "gaming_benchmark_score": 1500},
+        "policy": EXCELLENT_POLICY,
+        "fulfillment": STANDARD_EXPRESS,
+        "variants": [{"id": "V-LP-TB-05-BASE", "config": "16GB/512GB", "stock_qty": 15}],
+    },
+    {
+        "id": "LP-TB-06",
+        "name": "TitanX Gaming 17",
+        "description": "Desktop-replacement gaming rig; negligible battery runtime.",
+        "base_price": 59990,
+        "electronics": {"ram_gb": 32, "storage_gb": 2048, "battery_hours": 3.5, "gaming_benchmark_score": 6100},
+        "policy": POOR_POLICY,
+        "fulfillment": STANDARD_ONLY,
+        "variants": [{"id": "V-LP-TB-06-BASE", "config": "32GB/2TB", "stock_qty": 0, "restock_eta": "2026-09-12"}],
+    },
+    {
+        "id": "LP-TB-07",
+        "name": "UltraBook Flex 14",
+        "description": "Convertible ultrabook balancing portability and everyday performance.",
+        "base_price": 47250,
+        "electronics": {"ram_gb": 16, "storage_gb": 512, "battery_hours": 14.0, "gaming_benchmark_score": 2200},
+        "policy": AVERAGE_POLICY,
+        "fulfillment": STANDARD_EXPRESS,
+        "variants": [{"id": "V-LP-TB-07-BASE", "config": "16GB/512GB", "stock_qty": 9}],
+    },
+    {
+        "id": "LP-TB-08",
+        "name": "BudgetBasic 15",
+        "description": "Cheapest usable laptop in the catalog; no-frills policy.",
+        "base_price": 35499,
+        "electronics": {"ram_gb": 8, "storage_gb": 256, "battery_hours": 12.0, "gaming_benchmark_score": 900},
+        "policy": {"return_window_days": 7, "refund_type": "partial", "cancellation_allowed": False},
+        "fulfillment": STANDARD_ONLY,
+        "variants": [{"id": "V-LP-TB-08-BASE", "config": "8GB/256GB", "stock_qty": 25}],
+    },
+    {
+        "id": "LP-TB-09",
+        "name": "PowerGamer Pro 16",
+        "description": "Esports-grade performance with a fair return window.",
+        "base_price": 63200,
+        "electronics": {"ram_gb": 16, "storage_gb": 1024, "battery_hours": 5.0, "gaming_benchmark_score": 5500},
+        "policy": {"return_window_days": 15, "refund_type": "full", "cancellation_allowed": True},
+        "fulfillment": STANDARD_EXPRESS,
+        "variants": [{"id": "V-LP-TB-09-BASE", "config": "16GB/1TB", "stock_qty": 3}],
+    },
+    {
+        "id": "LP-TB-10",
+        "name": "AllRounder 15",
+        "description": "Balanced mainstream laptop for study, work, and light gaming.",
+        "base_price": 49800,
+        "electronics": {"ram_gb": 16, "storage_gb": 512, "battery_hours": 11.0, "gaming_benchmark_score": 3000},
+        "policy": {"return_window_days": 20, "refund_type": "full", "cancellation_allowed": True},
+        "fulfillment": STANDARD_EXPRESS,
+        "variants": [
+            {"id": "V-LP-TB-10-BASE", "config": "16GB/512GB", "stock_qty": 11},
+            {"id": "V-LP-TB-10-UP", "config": "24GB/1TB", "price_delta": 2500, "stock_qty": 5},
+        ],
+    },
+]
+
+
+def seed_rows() -> list[Base]:
+    merchant = _merchant_row()
+    rows: list[Base] = [merchant]
+    for entry in CATALOG:
+        rows.extend(_product(entry, merchant.id))
+    return rows
+
+
+async def seed(session: AsyncSession) -> None:
+    rows = seed_rows()
+    # No ORM relationships are declared, so flush order is manual: parents first.
+    async with session.begin():
+        for model in (MerchantModel, ProductModel, PolicyModel, VariantModel, FulfillmentOptionModel):
+            for row in rows:
+                if isinstance(row, model):
+                    session.add(row)
+            await session.flush()
+    logger.info("seeded %d product(s) for TechBazaar", len(CATALOG))
+
+
+async def main() -> None:
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
+    async with session_factory() as session:
+        await seed(session)
+    await engine.dispose()
+    print(f"Seeded 'TechBazaar' with {len(CATALOG)} laptops.")
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    asyncio.run(main())

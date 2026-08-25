@@ -9,6 +9,20 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: grabitai
+          POSTGRES_PASSWORD: grabitai
+          POSTGRES_DB: grabitai
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U grabitai"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -27,5 +41,4 @@ jobs:
       - name: Test (pytest)
         run: pytest -q
         env:
-          DATABASE_URL: postgresql+asyncpg://grabitai:grabitai@localhost:5432/grabitai
-          REDIS_URL: redis://localhost:6379/0
+          DATABASE_URL: postgresql+asyncpg://grabitai:grabitai@127.0.0.1:5432/grabitai

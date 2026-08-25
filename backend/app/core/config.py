@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     debug: bool = False
 
     razorpay_key_id: str = ""
+    anthropic_api_key: str = ""
+    anthropic_model: str = "claude-sonnet-4-6"
     razorpay_key_secret: str = ""
 
 
