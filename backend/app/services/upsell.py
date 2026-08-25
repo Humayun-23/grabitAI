@@ -22,6 +22,7 @@ from contextlib import asynccontextmanager
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.text import singularize
 from app.models import ProductModel, VariantModel
 from app.schemas.commerce import Product
 from app.schemas.upsell import UpsellSuggestion
@@ -37,12 +38,6 @@ async def _session_or(session: AsyncSession | None) -> AsyncIterator[AsyncSessio
 
     async with session_factory() as owned:
         yield owned
-
-
-def _singular(category: str) -> str:
-    """Compare "laptops" vs "laptop": drop one trailing 's' before comparing."""
-    c = category.strip().lower()
-    return c[:-1] if c.endswith("s") and len(c) > 3 else c
 
 
 async def suggest_upsell(
@@ -63,11 +58,11 @@ async def suggest_upsell(
                 )
             )
         ).all()
-        wanted = _singular(selected.category)
+        wanted = singularize(selected.category)
         complements = [
             p
             for p in rows
-            if any(_singular(c) == wanted for c in (p.accessory_for_categories or []))
+            if any(singularize(c) == wanted for c in (p.accessory_for_categories or []))
         ]
         if not complements:
             return None

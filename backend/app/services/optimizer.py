@@ -31,6 +31,7 @@ with product-id ascending as tiebreak.
 
 from collections.abc import Mapping
 
+from app.core.text import singularize
 from app.schemas.commerce import Merchant, Product
 from app.schemas.optimizer import ScoredCandidate
 from app.services.intent_extraction import Intent
@@ -42,12 +43,6 @@ _FEATURE_KEYS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("gaming", ("gaming",)),
     ("reliability", ("reliab",)),
 )
-
-
-def _singular(category: str) -> str:
-    """Compare "laptops" vs "laptop": drop one trailing 's' before comparing."""
-    c = category.strip().lower()
-    return c[:-1] if c.endswith("s") and len(c) > 3 else c
 
 
 def feature_weights(intent: Intent) -> dict[str, float]:
@@ -80,7 +75,7 @@ def filter_candidates(
     max_price = intent.hard_constraints.get("max_price")
     survivors: list[Product] = []
     for product in candidates:
-        if intent.category and _singular(product.category) != _singular(intent.category):
+        if intent.category and singularize(product.category) != singularize(intent.category):
             continue
         if isinstance(max_price, int | float) and not isinstance(max_price, bool) and product.base_price > max_price:
             continue
