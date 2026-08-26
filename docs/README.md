@@ -15,7 +15,7 @@ These docs cover what was built and how to run it.
 | [technical-summary.md](technical-summary.md) | Implementation-level reference: algorithms, concurrency, seam contracts, trade-offs |
 | [api.md](api.md) | Full HTTP + WebSocket surface with request/response examples |
 | [audit-events.md](audit-events.md) | Audit event catalog, wire format, Redis pub/sub + live trace UI |
-| [demo-script.md](demo-script.md) | The buildathon demo: three scripted scenarios, how to run them live |
+| [demo-script.md](demo-script.md) | The buildathon demo: four scripted scenarios, how to run them live |
 | [development.md](development.md) | Setup, commands, env vars, testing conventions |
 
 ## What was built (summary)
@@ -40,10 +40,13 @@ built end to end:
 4. **Upsell pass** — algorithmic complement suggestions
    (`accessory_for_categories` match, in-stock only, cheapest first), offered
    never auto-added (`upsell.py`).
-5. **Policy engine** — the only place a money-moving decision is finalized.
-   Delegated policy (per-transaction cap, category allowlist, verified-merchant
-   requirement, transaction cap, expiry) evaluated deterministically with the
-   specific failed rule named (`policy_engine.py`).
+5. **Policy engine + signed mandate** — the only place a money-moving decision
+   is finalized. The delegated policy is an Ed25519-signed mandate (AP2
+   Intent-Mandate analog): signed once at creation, its signature verified
+   BEFORE every use, then per-transaction cap, category allowlist,
+   verified-merchant requirement, transaction cap, expiry evaluated
+   deterministically with the specific failed rule named (`policy_engine.py`,
+   `mandate_signing.py`).
 6. **Transaction controller + Razorpay** — atomic
    authorize → reserve → Razorpay order flow with savepoint isolation, no
    half-reserved limbo states, signature-gated idempotent
@@ -57,12 +60,16 @@ built end to end:
    request behind explicit user-confirmation and upsell-acceptance gates
    (`api/demo.py`). `GET /api/demo/mandate/{session_id}` projects the same
    session's recorded decisions into the AP2/x402-draft wire vocabulary
-   (mandate id, gate authority, sha256 intent hash, Razorpay settlement
-   state) — the "View Machine Mandate JSON" button on the live trace.
+   (mandate id, gate authority incl. `mandate_signature: ed25519-verified`,
+   sha256 intent hash, Razorpay settlement state) — the "View Machine Mandate
+   JSON" button on the live trace.
 
-Verification: **136 pytest cases passing, 1 skipped** (live-gated Razorpay
-smoke), `ruff` clean, and the three demo-script integration tests in
-`tests/test_demo.py` double as the live buildathon script.
+Verification: **158 pytest cases passing, 1 skipped** (live-gated Razorpay
+smoke), `ruff` clean; the demo-script integration tests in
+`tests/test_demo.py` double as the live buildathon script, and
+`tests/test_mandate_signing.py` pins the mandate-integrity contract
+(tamper ⇒ `mandate_signature_invalid`).
 
 The `frontend/` directory is an unused Vite scaffold; the judge-facing UI is
-the backend-served `/static/audit.html`.
+the backend-served pair `/static/index.html` (AgentCommerce command center)
+and `/static/audit.html` (live decision trace).

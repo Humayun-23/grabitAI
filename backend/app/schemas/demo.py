@@ -1,5 +1,7 @@
 """Demo orchestration schemas: the one-request buildathon script."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from app.schemas.transaction import DelegatedPolicy, TransactionResult
@@ -12,9 +14,18 @@ class DemoRunRequest(BaseModel):
     """One full agentic purchase walkthrough.
 
     `confirm_purchase` is the user/policy confirmation gate: False stops after
-    the recommendation+upsell offer; True proceeds into the gated transaction,
-    the Razorpay payment leg, and confirmation. `accept_upsell` runs the
-    offered accessory through its own separate gated transaction.
+    the recommendation+upsell offer; True proceeds into the gated transaction
+    and the payment leg. `accept_upsell` runs the offered accessory through
+    its own separate gated transaction.
+
+    `payment_mode` picks the settlement leg:
+      - "auto": server drives the checkout-callback confirmation directly
+        (canned HMAC + authoritative status check) — the scripted-demo path.
+      - "checkout": stop at `awaiting_payment` and hand the widget what it
+        needs (`purchase.razorpay_order_id` / `razorpay_key_id` / `amount`);
+        the UI opens the real Razorpay Checkout widget and the callback
+        lands on POST /api/checkout/verify. Degrades to "auto" when no key
+        id is configured, so keyless local runs still settle.
     """
 
     message: str = Field(min_length=1)
@@ -22,6 +33,7 @@ class DemoRunRequest(BaseModel):
     policy: DelegatedPolicy
     confirm_purchase: bool = False
     accept_upsell: bool = False
+    payment_mode: Literal["auto", "checkout"] = "auto"
 
 
 class DemoRunResponse(BaseModel):
@@ -34,6 +46,26 @@ class DemoRunResponse(BaseModel):
     payment: dict | None = None  # checkout-verification outcome for the primary
     upsell_purchase: TransactionResult | None = None
     upsell_payment: dict | None = None
+
+
+class UpsellExecuteRequest(BaseModel):
+    """Deferred upsell execution for checkout mode: the primary order is
+    still awaiting its widget payment when the run response returns, so the
+    accessory leg starts only after that payment confirms.
+
+    The client names the products; the server prices the accessory from the
+    catalog and re-derives the suggestion, so a client cannot dictate an
+    amount or smuggle an unoffered product past Layer 2.5.
+    """
+
+    session_id: str = Field(min_length=1)
+    policy_id: str = Field(min_length=1)  # the run's persisted mandate row
+    selected_product_id: str = Field(min_length=1)
+    accessory_product_id: str = Field(min_length=1)
+
+
+class UpsellExecuteResponse(BaseModel):
+    purchase: TransactionResult | None = None
 
 
 class MandateAuthority(BaseModel):

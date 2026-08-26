@@ -543,6 +543,18 @@ No money moved.
 
 The policy engine, not the LLM, makes the final authorization decision.
 
+And the delegation itself is tamper-evident: the policy is an **Ed25519-signed
+mandate** (conceptually aligned with AP2's Intent Mandate — signed
+authorization scoping what an agent may spend, set once, verified before
+every use). The signature covers exactly the spend constraints above; only
+the public key and signature are stored, and the signing key is dropped the
+moment the mandate is created. If anything edits the stored ceiling after the
+fact — say the agent bumps ₹2,000 to ₹60,000 — verification fails before any
+other rule and the gate refuses: `mandate_signature_invalid`. The audit trail
+shows the attempt as its own red `mandate_invalid` line. Honest scope: this
+demonstrates mandate *integrity* (signed, tamper-evident authorization), not
+user-held keys, OAuth2 delegation, or W3C Verifiable Credentials.
+
 ---
 
 ## 12. Explainability and Auditability

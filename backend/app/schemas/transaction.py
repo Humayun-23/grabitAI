@@ -13,6 +13,11 @@ class DelegatedPolicy(BaseModel):
 
     Persisted per session/user as DelegatedPolicyModel; `id` is that row's
     key so the controller can enforce the transaction cap under a row lock.
+
+    Mandate integrity: the policy is an Ed25519-signed mandate (AP2
+    Intent-Mandate analog). `public_key`/`signature` cover the scoped spend
+    constraints; the private key never persists. Rendered as base64 strings
+    in JSON mode.
     """
 
     id: str
@@ -21,6 +26,8 @@ class DelegatedPolicy(BaseModel):
     allowed_merchant_verified_only: bool = True
     max_transactions: int = Field(default=1, ge=1)
     expires_at: datetime
+    public_key: str | None = None  # base64 Ed25519 public key (raw 32 bytes)
+    signature: str | None = None  # base64 Ed25519 signature over canonical mandate bytes
 
     def category_allowed(self, category: str) -> bool:
         """Empty allowlist means unrestricted; comparison is canonical."""
@@ -51,6 +58,7 @@ class AuthorizationResult(BaseModel):
     authorized: bool
     reason: str
     failed_rule: Literal[
+        "mandate_signature_invalid",
         "expired",
         "category_not_allowed",
         "merchant_not_verified",

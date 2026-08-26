@@ -20,8 +20,8 @@ Module boundaries (AGENTS.md hard rule): transaction_controller imports
 policy_engine and razorpay_client; ai_buyer and optimizer must never import
 razorpay_client.
 """
-
 import uuid
+from base64 import b64encode
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -73,7 +73,8 @@ async def _run_gated(
         )
         return _blocked(authz)
 
-    # The persisted row is authoritative: it carries the live transactions_used.
+    # The persisted row is authoritative: it carries the live transactions_used
+    # and the Ed25519 public mandate material verified below.
     effective_policy = DelegatedPolicy(
         id=delegation.id,
         max_transaction_amount=float(delegation.max_transaction_amount),
@@ -81,10 +82,28 @@ async def _run_gated(
         allowed_merchant_verified_only=delegation.allowed_merchant_verified_only,
         max_transactions=delegation.max_transactions,
         expires_at=delegation.expires_at,
+        public_key=b64encode(delegation.public_key).decode() if delegation.public_key else None,
+        signature=b64encode(delegation.signature).decode() if delegation.signature else None,
     )
     authz = policy_engine.authorize(
         action, effective_policy, transactions_used=delegation.transactions_used
     )
+    if not authz.authorized and authz.failed_rule == "mandate_signature_invalid":
+        # Signature verification is its own visible timeline line, distinct
+        # from the generic policy_check gate result.
+        await audit_trail.log_event(
+            session_id,
+            "mandate_invalid",
+            {
+                "policy_id": effective_policy.id,
+                "failed_rule": authz.failed_rule,
+                "signature_present": effective_policy.signature is not None,
+                "public_key_present": effective_policy.public_key is not None,
+            },
+            status="blocked",
+            message=authz.reason,
+            db=session,
+        )
 
     if not authz.authorized:
         await audit_trail.log_event(
@@ -101,6 +120,23 @@ async def _run_gated(
         )
         return _blocked(authz)
 
+    await audit_trail.log_event(
+        session_id,
+        "mandate_verified",
+        {
+            "policy_id": effective_policy.id,
+            "scheme": "ed25519",
+            "signed_fields": [
+                "max_transaction_amount",
+                "allowed_categories",
+                "allowed_merchant_verified_only",
+                "max_transactions",
+                "expires_at",
+            ],
+        },
+        message=f"Mandate signature verified for policy {effective_policy.id!r}.",
+        db=session,
+    )
     await audit_trail.log_event(
         session_id,
         "policy_check",

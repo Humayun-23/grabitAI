@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Index, Integer, Numeric, String, Text, func
+from sqlalchemy import JSON, Boolean, DateTime, Index, Integer, LargeBinary, Numeric, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,6 +25,10 @@ class DelegatedPolicyModel(Base):
     max_transactions: Mapped[int] = mapped_column(Integer, default=1)
     transactions_used: Mapped[int] = mapped_column(Integer, default=0)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Ed25519 mandate integrity (AP2 Intent-Mandate analog): only PUBLIC
+    # material persists; the signing key exists solely at creation time.
+    public_key: Mapped[bytes | None] = mapped_column(LargeBinary(32), nullable=True)
+    signature: Mapped[bytes | None] = mapped_column(LargeBinary(64), nullable=True)
 
 
 class AuditEventModel(Base):

@@ -1,6 +1,8 @@
 # Buildathon Demo Script
 
-Three scripted scenarios — identical to `backend/tests/test_demo.py`, which
+Four scripted scenarios — the first three identical to
+`backend/tests/test_demo.py`, the fourth to
+`backend/tests/test_mandate_signing.py` — which
 must be green before going on stage. Each run streams its decision trace to
 `/static/audit.html` in real time; that browser tab is the judge-facing
 screen.
@@ -39,7 +41,8 @@ curl -X POST localhost:8000/api/demo/run -H 'content-type: application/json' -d 
 
 Narrate the timeline as it fills: intent parsed → hard constraints keep N of M
 → winner with its `score_breakdown` (click the `optimizer_scored` row to show
-it) → upsell offered but NOT accepted → policy allows → unit reserved →
+it) → upsell offered but NOT accepted → `mandate_verified` (the delegation's
+Ed25519 signature checked before the gate) → policy allows → unit reserved →
 Razorpay order created → payment verified → **confirmed**. Then replay the
 captured webhook and point at `already_confirmed`:
 
@@ -87,7 +90,8 @@ Automated proof: `…::test_demo_policy_block_stops_before_money_moves`.
 
 Session id: `demo-upsell`. Happy path again, with `"accept_upsell": true`.
 
-The trace shows the primary purchase confirm (9 green events), then the
+The trace shows the primary purchase confirm (10 green events, including
+`mandate_verified`), then the
 accessory running through its OWN authorized transaction: policy check →
 reserve → Razorpay order → payment verified → confirmed. Both orders in the
 response are `confirmed`; the cap counts both (`transactions_used: 2`); the
@@ -95,10 +99,47 @@ sleeve's stock drops by one.
 
 Automated proof: `…::test_demo_accepted_upsell_runs_own_authorized_transaction`.
 
+## Scenario 4 — Mandate tamper (the agent rewrites its own limits)
+
+The delegation is now an Ed25519-signed mandate: signed once at creation,
+verified before every use. This beat shows what happens when the agent (or
+anything else) edits the stored spend ceiling AFTER signing:
+
+```bash
+docker-compose exec app python -m app.scripts.tamper_demo
+```
+
+Output:
+
+```
+1. signed mandate (ceiling INR 2,000):
+   signature verifies: True
+   authorize: amount_exceeds_limit
+2. tampered mandate (ceiling bumped to INR 60,000, NOT re-signed):
+   signature verifies: False
+   authorize: mandate_signature_invalid
+   reason:    Policy mandate failed integrity check — refusing to authorize. …
+```
+
+Narration: *"The agent wants a ₹52,990 laptop but its mandate caps it at
+₹2,000. So it quietly raises its own ceiling to ₹60,000 — without the
+private key, which no longer exists. The signature check catches it before
+any other rule runs."* On the live trace this is its own red `mandate_invalid`
+line ahead of the blocked `policy_check`. The private key is generated
+server-side at policy creation and dropped immediately — only the public key
+and signature persist — so nobody can re-sign a tampered mandate. Honest
+scope: this demonstrates tamper-evident delegation (AP2 Intent-Mandate
+concept), not user-held keys or W3C Verifiable Credentials.
+
+Automated proof: `pytest backend/tests/test_mandate_signing.py` (tampered
+field, wrong key, malformed signature, full gate chain) and
+`…::test_execute_with_tampered_row_blocks_and_audits_mandate_invalid` for the
+end-to-end DB-row tamper.
+
 ## Fallback if the LLM is rate-limited on stage
 
 The demo endpoint needs `ANTHROPIC_API_KEY` only for step 1. If the provider
-is down, run the same three scenarios via pytest — they use a canned LLM
+is down, run the same scenarios via pytest — they use a canned LLM
 payload and assert the identical audit-trail shape:
 
 ```bash

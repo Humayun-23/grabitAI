@@ -26,19 +26,19 @@ def test_health(client: TestClient) -> None:
 def test_static_files_and_console(client: TestClient) -> None:
     resp_index = client.get("/static/index.html")
     assert resp_index.status_code == 200
-    assert "grabitAI" in resp_index.text
-    assert "NPCI UAP / AP2 / x402 Delegated Intent" in resp_index.text
+    assert "AgentCommerce" in resp_index.text
+    assert "NPCI UAP / AP2 Delegated Mandate" in resp_index.text
     assert "Schema Inspector" in resp_index.text
 
     resp_audit = client.get("/static/audit.html")
     assert resp_audit.status_code == 200
-    assert "grabitAI" in resp_audit.text
+    assert "AgentCommerce" in resp_audit.text
 
     resp_console = client.get("/console")
     assert resp_console.status_code == 200
-    assert "grabitAI" in resp_console.text
+    assert "AgentCommerce" in resp_console.text
 
     resp_demo = client.get("/demo")
     assert resp_demo.status_code == 200
-    assert "grabitAI" in resp_demo.text
+    assert "AgentCommerce" in resp_demo.text
 

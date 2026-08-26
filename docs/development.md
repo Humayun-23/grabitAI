@@ -23,6 +23,7 @@ Run from `backend/` unless noted. Python 3.11+ (venv at `backend/.venv`).
 docker-compose up -d --build app          # from repo root; app + postgres + redis
 docker-compose exec app alembic upgrade head
 docker-compose exec app python -m app.scripts.seed   # reseed demo catalog
+docker-compose exec app python -m app.scripts.tamper_demo   # mandate-tamper demo beat
 
 .venv/bin/python -m pytest tests/ -q      # full suite (needs Postgres + Redis up)
 .venv/bin/ruff check .                    # lint (line length 120)
@@ -60,6 +61,11 @@ runs; `docker-compose.yml` passes selected vars into the container):
 - Every service function ships with tests in the same change; audit-trail
   shape is asserted exactly where the demo depends on it
   (`tests/test_demo.py`).
+- `DelegatedPolicy` fixtures must be signed — the gate rejects unsigned
+  policies with `mandate_signature_invalid`. Build them with
+  `mandate_signing.self_signed(...)` and persist `public_key`/`signature`
+  (base64-decoded) on `DelegatedPolicyModel`; see `make_policy` in
+  `tests/test_policy_transaction.py` / `tests/test_mandate_signing.py`.
 
 ## Migrations
 

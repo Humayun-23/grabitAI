@@ -1,4 +1,5 @@
 
+import base64
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -8,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import VariantModel
 from app.models.transaction import AuditEventModel, DelegatedPolicyModel
 from app.schemas.transaction import DelegatedPolicy, ProposedAction
-from app.services import policy_engine, razorpay_client
+from app.services import mandate_signing, policy_engine, razorpay_client
 from app.services.transaction_controller import execute
 
 MERCHANT = "m-techbazaar"
@@ -24,7 +25,7 @@ def make_policy(**overrides) -> DelegatedPolicy:
         max_transactions=1,
         expires_at=datetime.now(UTC) + timedelta(hours=1),
     )
-    return DelegatedPolicy(**(defaults | overrides))
+    return mandate_signing.self_signed(DelegatedPolicy(**(defaults | overrides)))
 
 
 def make_action(**overrides) -> ProposedAction:
@@ -58,6 +59,8 @@ async def insert_policy(session: AsyncSession, policy: DelegatedPolicy) -> None:
             max_transactions=policy.max_transactions,
             transactions_used=0,
             expires_at=policy.expires_at,
+            public_key=base64.b64decode(policy.public_key) if policy.public_key else None,
+            signature=base64.b64decode(policy.signature) if policy.signature else None,
         )
     )
     await session.flush()

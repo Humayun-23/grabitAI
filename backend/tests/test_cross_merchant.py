@@ -14,7 +14,7 @@ import pytest
 
 from app.schemas.commerce import Merchant, Policy, Product
 from app.schemas.transaction import DelegatedPolicy, ProposedAction
-from app.services import commerce_tools, policy_engine
+from app.services import commerce_tools, mandate_signing, policy_engine
 from app.services.intent_extraction import Intent
 from app.services.optimizer import feature_weights, score_candidates
 
@@ -166,13 +166,15 @@ async def test_seed_exposes_both_merchants_selling_laptop_b(db_session) -> None:
 async def test_policy_gate_accepts_both_verified_merchants(db_session) -> None:
     """A delegation that trusts verified sellers gates purchases from EITHER
     merchant — the federation, not a hardcoded single seller."""
-    policy = DelegatedPolicy(
-        id="delegation-federation",
-        max_transaction_amount=60000.0,
-        allowed_categories=["laptop"],
-        allowed_merchant_verified_only=True,
-        max_transactions=3,
-        expires_at=datetime.now(UTC) + timedelta(hours=1),
+    policy = mandate_signing.self_signed(
+        DelegatedPolicy(
+            id="delegation-federation",
+            max_transaction_amount=60000.0,
+            allowed_categories=["laptop"],
+            allowed_merchant_verified_only=True,
+            max_transactions=3,
+            expires_at=datetime.now(UTC) + timedelta(hours=1),
+        )
     )
     for merchant_id, price in (("m-apex", 56000.0), ("m-quickdeals", 53500.0)):
         action = ProposedAction(

@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import json
 import logging
+from base64 import b64decode, b64encode
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -24,9 +25,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.models.transaction import DelegatedPolicyModel
-from app.schemas.demo import DemoRunRequest, DemoRunResponse, MandateAuthority, MandateSettlement, MandateView
-from app.schemas.transaction import ProposedAction
-from app.services import audit_trail, commerce_tools, optimizer, transaction_controller
+from app.schemas.demo import (
+    DemoRunRequest,
+    DemoRunResponse,
+    MandateAuthority,
+    MandateSettlement,
+    MandateView,
+    UpsellExecuteRequest,
+    UpsellExecuteResponse,
+)
+from app.schemas.transaction import DelegatedPolicy, ProposedAction
+from app.services import audit_trail, commerce_tools, mandate_signing, optimizer, transaction_controller
 from app.services.intent_extraction import IntentExtractionError, extract_intent
 from app.services.upsell import suggest_upsell
 
@@ -55,16 +64,29 @@ async def _payment_leg(razorpay_order_id: str, session: AsyncSession) -> dict:
 async def run_demo(request: DemoRunRequest, session: AsyncSession = Depends(get_db)) -> DemoRunResponse:
     sid = request.session_id
 
+    # Mandate integrity (AP2 Intent-Mandate analog): the policy is signed
+    # once, at creation, in this same request. The keypair is generated
+    # server-side and the private key is dropped immediately -- only the
+    # public key + signature persist. Honest scope: this demonstrates
+    # tamper-evident delegation, not user-held keys. If the caller supplies
+    # their own public material (tamper-demo scripts do), it is honored as-is
+    # and verified by the gate before every use.
+    policy = request.policy
+    if policy.signature is None or policy.public_key is None:
+        policy = mandate_signing.self_signed(policy)
+
     # The persisted policy row is authoritative for the gate (row-locked reads).
     await session.merge(
         DelegatedPolicyModel(
-            id=request.policy.id,
-            max_transaction_amount=request.policy.max_transaction_amount,
-            allowed_categories=request.policy.allowed_categories,
-            allowed_merchant_verified_only=request.policy.allowed_merchant_verified_only,
-            max_transactions=request.policy.max_transactions,
+            id=policy.id,
+            max_transaction_amount=policy.max_transaction_amount,
+            allowed_categories=policy.allowed_categories,
+            allowed_merchant_verified_only=policy.allowed_merchant_verified_only,
+            max_transactions=policy.max_transactions,
             transactions_used=0,
-            expires_at=request.policy.expires_at,
+            expires_at=policy.expires_at,
+            public_key=b64decode(policy.public_key) if policy.public_key else None,
+            signature=b64decode(policy.signature) if policy.signature else None,
         )
     )
     await session.flush()
@@ -133,16 +155,24 @@ async def run_demo(request: DemoRunRequest, session: AsyncSession = Depends(get_
         merchant_id=winner.product.merchant_id,
         merchant_verified=True,
     )
-    result = await transaction_controller.execute(action, request.policy, session=session, session_id=sid)
+    result = await transaction_controller.execute(action, policy, session=session, session_id=sid)
     response.purchase = result
-    if result.status == "awaiting_payment":
+    live_checkout = request.payment_mode == "checkout" and bool(get_settings().razorpay_key_id)
+    if result.status == "awaiting_payment" and not live_checkout:
         response.payment = await _payment_leg(result.razorpay_order_id, session)
         if response.payment.get("status") == "confirmed":
             response.purchase = result.model_copy(update={"status": "confirmed"})
 
     # 6. accepted upsell -> its OWN authorized transaction (same gate, no shortcuts)
+    # In live-checkout mode the primary payment is still with the widget, so the
+    # accessory leg is deferred to POST /api/demo/upsell (called post-confirm).
     primary_confirmed = (response.payment or {}).get("status") == "confirmed"
-    if request.accept_upsell and upsell is not None and primary_confirmed:
+    if (
+        request.accept_upsell
+        and upsell is not None
+        and primary_confirmed
+        and not live_checkout
+    ):
         acc_variant = await commerce_tools.get_first_variant(upsell.product.id, session=session)
         acc_action = ProposedAction(
             variant_id=acc_variant.id,
@@ -153,8 +183,10 @@ async def run_demo(request: DemoRunRequest, session: AsyncSession = Depends(get_
             merchant_verified=True,
         )
         acc_result = await transaction_controller.execute(
-            acc_action, request.policy, session=session, session_id=sid
+            acc_action, policy, session=session, session_id=sid
         )
+
+
         response.upsell_purchase = acc_result
         if acc_result.status == "awaiting_payment":
             response.upsell_payment = await _payment_leg(acc_result.razorpay_order_id, session)
@@ -163,6 +195,58 @@ async def run_demo(request: DemoRunRequest, session: AsyncSession = Depends(get_
 
     await session.commit()
     return response
+
+
+@router.post("/upsell", response_model=UpsellExecuteResponse)
+async def execute_upsell(
+    request: UpsellExecuteRequest, session: AsyncSession = Depends(get_db)
+) -> UpsellExecuteResponse:
+    """Deferred accessory leg for live-checkout mode: the primary order only
+    confirms once the widget payment settles, so the upsell runs afterwards
+    through its OWN gate pass — same policy row (the authoritative one),
+    same authorize -> reserve -> Razorpay order chain.
+
+    The server prices the accessory and re-derives the suggestion from the
+    catalog; a client-chosen product that Layer 2.5 would not offer is a 422,
+    and the amount is never taken from the wire.
+    """
+    row = await session.get(DelegatedPolicyModel, request.policy_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"unknown policy {request.policy_id!r}")
+    policy = DelegatedPolicy(
+        id=row.id,
+        max_transaction_amount=float(row.max_transaction_amount),
+        allowed_categories=row.allowed_categories,
+        allowed_merchant_verified_only=row.allowed_merchant_verified_only,
+        max_transactions=row.max_transactions,
+        expires_at=row.expires_at,
+        public_key=b64encode(row.public_key).decode() if row.public_key else None,
+        signature=b64encode(row.signature).decode() if row.signature else None,
+    )
+
+    selected = await commerce_tools.get_product(request.selected_product_id, session=session)
+    suggestion = await suggest_upsell(
+        selected, selected.merchant_id, session=session, session_id=request.session_id
+    )
+    if suggestion is None or suggestion.product.id != request.accessory_product_id:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{request.accessory_product_id!r} is not an offered complement to "
+            f"{request.selected_product_id!r}",
+        )
+
+    variant = await commerce_tools.get_first_variant(suggestion.product.id, session=session)
+    action = ProposedAction(
+        variant_id=variant.id,
+        product_id=suggestion.product.id,
+        amount=await commerce_tools.get_price(variant.id, session=session),
+        category=suggestion.product.category,
+        merchant_id=suggestion.product.merchant_id,
+        merchant_verified=True,
+    )
+    result = await transaction_controller.execute(action, policy, session=session, session_id=request.session_id)
+    await session.commit()
+    return UpsellExecuteResponse(purchase=result)
 
 
 @router.get("/mandate/{session_id}", response_model=MandateView)
@@ -197,8 +281,10 @@ async def get_mandate(session_id: str, session: AsyncSession = Depends(get_db)) 
             "max_transactions": policy_row.max_transactions,
             "transactions_used": policy_row.transactions_used,
             "expires_at": policy_row.expires_at.isoformat() if policy_row.expires_at else None,
+            "mandate_signature": (
+                "ed25519-verified" if policy_row.public_key and policy_row.signature else "absent"
+            ),
         }
-
     reserved = by_step.get("inventory_reserved", {}).get("action", {})
     created = by_step.get("razorpay_order_created", {})
     confirmed = by_step.get("order_confirmed", {})
@@ -224,8 +310,9 @@ async def get_mandate(session_id: str, session: AsyncSession = Depends(get_db)) 
         mandate_id=gate.get("policy_id"),
         authority=MandateAuthority(
             mechanism=(
-                "delegated-policy gate (server-side rules) + HMAC-verified "
-                "settlement (checkout callback + webhook); the scoring model "
+                "Ed25519-signed delegated mandate (verified before every use) "
+                "+ server-side rules gate + HMAC-verified settlement "
+                "(checkout callback + webhook); the scoring model "
                 "has no payment import path"
             ),
             rules=rules or {"note": "no policy_check event recorded"},

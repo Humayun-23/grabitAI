@@ -6,7 +6,9 @@
 AI buyer / optimizer / intent extraction / upsell
         │  ProposedAction (a request, never authority)
         ▼
-policy_engine.authorize()          ← the ONLY place a money-moving decision is finalized
+policy_engine.authorize()          ← the ONLY place a money-moving decision is finalized;
+                                   │   first verifies the policy's Ed25519 mandate signature
+                                   │
         ▼
 transaction_controller.execute()   ← authorize → reserve → Razorpay order, atomically
         ▼
@@ -38,7 +40,8 @@ load-bearing for the pitch (PROJECT_CONTEXT.md §11).
 | `services/intent_extraction.py` | Natural language → `Intent` via one Anthropic-compatible LLM call; JSON-fence-tolerant parsing; logs `intent_extracted` |
 | `services/optimizer.py` | `filter_candidates` (hard constraints) + `_score` (pure min-max × weighted rubric); async `score_candidates` wraps the pure scorer with the `optimizer_scored` audit event |
 | `services/upsell.py` | Complement suggestions from `accessory_for_categories`, in-stock, cheapest-first; logs `upsell_suggested` / `upsell_declined` |
-| `services/policy_engine.py` | Pure `authorize()`: expiry → category → merchant verification → per-transaction cap → transaction cap; first failure wins |
+| `services/policy_engine.py` | Pure `authorize()`: **mandate signature integrity →** expiry → category → merchant verification → per-transaction cap → transaction cap; first failure wins |
+| `services/mandate_signing.py` | Ed25519 mandate integrity: keypair generation, canonical policy bytes (sorted keys, UTC-normalized), `sign_mandate` / `verify_mandate` (never raises — feeds the gate); private key never persisted |
 | `services/transaction_controller.py` | The gate (see lifecycle below); payment outcome handlers |
 | `services/razorpay_client.py` | SDK seam: order creation (₹→paise), checkout-callback + webhook HMAC verification, payment status. All failures normalized to `RazorpayError` |
 | `services/audit_trail.py` | `log_event()`: persist to Postgres + publish to Redis `audit:{session_id}`; per-event-loop engine/client cache |
@@ -53,12 +56,17 @@ load-bearing for the pitch (PROJECT_CONTEXT.md §11).
   the same "Laptop B" sold by Apex Tech Store at ₹56,000 and QuickDeals
   Electronics at ₹53,500) and 3 accessories — seeded by
   `python -m app.scripts.seed`.
-- `delegated_policies` — one bounded delegation per buyer session:
+- `delegated_policies` — one bounded delegation per buyer session, stored as
+  an Ed25519-signed mandate (AP2 Intent-Mandate analog):
   `max_transaction_amount`, `allowed_categories`,
   `allowed_merchant_verified_only`, `max_transactions`, `transactions_used`
   (incremented under a row lock inside the reservation transaction, so the
-  cap is race-safe), `expires_at`. The persisted row is authoritative; the
-  request-supplied policy is only a template.
+  cap is race-safe), `expires_at`, plus `public_key` and `signature` over the
+  canonical constraint bytes. The private key exists only at creation time
+  (server-side, same request) and never persists. The persisted row is
+  authoritative; the request-supplied policy is only a template. Any
+  out-of-band mutation of the constraints breaks signature verification and
+  the gate refuses with `mandate_signature_invalid`.
 - `orders` — one gated purchase attempt:
   `reserved → awaiting_payment → confirmed | failed` with `failure_reason`,
   `razorpay_order_id`, `razorpay_payment_id`, and `session_id` so
@@ -70,9 +78,10 @@ load-bearing for the pitch (PROJECT_CONTEXT.md §11).
 
 `execute(action, policy, *, session, session_id)`:
 
-1. Row-lock the delegated policy; authorize. Failure → `policy_check`
-   (blocked) audit, `TransactionResult(status="blocked", failed_rule=…)`,
-   nothing touched.
+1. Row-lock the delegated policy; verify its mandate signature
+   (`mandate_verified` / `mandate_invalid` audit step), then authorize.
+   Failure → `policy_check` (blocked) audit, `TransactionResult(status=
+   "blocked", failed_rule=…)`, nothing touched.
 2. Inventory check. Gone → `inventory_miss` (blocked), clean `out_of_stock`.
 3. Row-lock the variant, decrement stock, increment `transactions_used`,
    insert the order row (`reserved`), log `inventory_reserved` — all inside

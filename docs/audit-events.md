@@ -42,20 +42,24 @@ acceptance:
 | 2 | `candidates_filtered` | `api/demo.py` | ok | category, searched vs. survivors after hard constraints + stock |
 | 3 | `optimizer_scored` | `optimizer` | ok | feature `weights`, survivor count, winner id/score, full `score_breakdown`, `merchant_factors`, plus the machine-checkable evaluation (`derived_weights` summing to 1.0, per-candidate `raw`/`normalized`/`calculation` strings, `tiebreaker_applied`) (`merchant_id`, raw reliability, raw return-policy score) for cross-merchant comparison |
 | 4 | `upsell_suggested` / `upsell_declined` | `upsell` | ok | selected product, offered product + price, or decline reason |
-| 5 | `policy_check` | `transaction_controller` | ok / **blocked** | policy snapshot, `transactions_used/max`; on block: the `failed_rule` (`amount_exceeds_limit`, `category_not_allowed`, `merchant_not_verified`, `transaction_limit_reached`, `expired`, `unknown_policy`) |
-| 6 | `inventory_miss` | `transaction_controller` | **blocked** | variant, restock ETA |
-| 7 | `inventory_reserved` | `transaction_controller` | ok | order id, remaining qty (written inside the reservation transaction) |
-| 8 | `razorpay_order_created` | `razorpay_client` | ok | Razorpay order id, amount in paise, receipt |
-| 9 | `payment_verified` | `transaction_controller` | ok | payment id; signature + `captured` status verified |
-| 10 | `order_confirmed` | `transaction_controller` | ok | order/payment ids, captured amount — reservation becomes a committed sale |
-| 11 | `payment_failed` | `transaction_controller` | **failed** | reason, whether stock was released (never for captured money) |
-| 12 | `payment_setup_failed` | `transaction_controller` | **failed** | Razorpay order creation failed; reservation rolled back, nothing moved |
-| 13 | `webhook_rejected` | `api/routes/payments.py` | **blocked** | signature prefix; forged/untrusted webhook, order untouched |
+| 5a | `mandate_verified` | `transaction_controller` | ok | policy id, `scheme: ed25519`, the five signed fields — signature over the canonical constraint bytes verified before the gate runs |
+| 5b | `mandate_invalid` | `transaction_controller` | **blocked** | policy id, `signature_present`/`public_key_present` — emitted when the persisted policy no longer matches its Ed25519 signature (`mandate_signature_invalid`): tampered, unsigned, or malformed |
+| 6 | `policy_check` | `transaction_controller` | ok / **blocked** | policy snapshot, `transactions_used/max`; on block: the `failed_rule` (`mandate_signature_invalid`, `amount_exceeds_limit`, `category_not_allowed`, `merchant_not_verified`, `transaction_limit_reached`, `expired`, `unknown_policy`) |
+| 7 | `inventory_miss` | `transaction_controller` | **blocked** | variant, restock ETA |
+| 8 | `inventory_reserved` | `transaction_controller` | ok | order id, remaining qty (written inside the reservation transaction) |
+| 9 | `razorpay_order_created` | `razorpay_client` | ok | Razorpay order id, amount in paise, receipt |
+| 10 | `payment_verified` | `transaction_controller` | ok | payment id; signature + `captured` status verified |
+| 11 | `order_confirmed` | `transaction_controller` | ok | order/payment ids, captured amount — reservation becomes a committed sale |
+| 12 | `payment_failed` | `transaction_controller` | **failed** | reason, whether stock was released (never for captured money) |
+| 13 | `payment_setup_failed` | `transaction_controller` | **failed** | Razorpay order creation failed; reservation rolled back, nothing moved |
+| 14 | `webhook_rejected` | `api/routes/payments.py` | **blocked** | signature prefix; forged/untrusted webhook, order untouched |
 
 Guarantees worth pointing at during the demo:
-
 - A **blocked** transaction leaves stock, cap, and Razorpay untouched — the
   trail shows exactly which rule stopped it and why no money moved.
+- A **tampered mandate** — the stored spend ceiling edited after signing —
+  fails `mandate_invalid` BEFORE any other rule: the agent cannot alter its
+  own delegation, and the trail proves the attempt.
 - A **failed** payment releases the reservation and refunds the cap
   (`payment_failed` with `released: true`); a failure notification arriving
   *after* capture is refused (`refused_confirmed`) — captured money is never

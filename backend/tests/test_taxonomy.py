@@ -7,7 +7,7 @@ import pytest
 
 from app.schemas.commerce import Product
 from app.schemas.transaction import DelegatedPolicy, ProposedAction
-from app.services import commerce_tools, policy_engine
+from app.services import commerce_tools, mandate_signing, policy_engine
 from app.services.intent_extraction import Intent, intent_from_llm_payload
 from app.services.optimizer import filter_candidates
 from app.services.taxonomy import (
@@ -114,13 +114,15 @@ async def test_search_finds_catalog_under_all_spellings(db_session) -> None:
 
 
 def _policy(allowed: list[str]) -> DelegatedPolicy:
-    return DelegatedPolicy(
-        id="p1",
-        max_transaction_amount=60000.0,
-        allowed_categories=allowed,
-        allowed_merchant_verified_only=True,
-        max_transactions=3,
-        expires_at=datetime.now(UTC) + timedelta(hours=1),
+    return mandate_signing.self_signed(
+        DelegatedPolicy(
+            id="p1",
+            max_transaction_amount=60000.0,
+            allowed_categories=allowed,
+            allowed_merchant_verified_only=True,
+            max_transactions=3,
+            expires_at=datetime.now(UTC) + timedelta(hours=1),
+        )
     )
 
 

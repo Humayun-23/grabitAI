@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgentCommerce — Merchant Growth Console</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Geist Sans', '-apple-system', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Geist Mono', 'ui-monospace', 'monospace'],
+          },
+          colors: {
+            base: '#090A0F',
+            panel: '#0D0E14',
+            raise: '#12131A',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 9999px; }
+    @keyframes arrive { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+    .animate-arrive { animation: arrive .25s cubic-bezier(.16,1,.3,1); }
+    @keyframes count-up { from { opacity: .35; } to { opacity: 1; } }
+    .tick { animation: count-up .4s ease-out; }
+  </style>
+</head>
+<body class="bg-base text-zinc-200 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-600/50 selection:text-white">
+
+  <header class="sticky top-0 z-40 w-full border-b border-zinc-800/80 bg-base/90 backdrop-blur px-4 sm:px-6 h-14 flex items-center gap-4">
+    <div class="flex items-center gap-2.5 shrink-0">
+      <div class="h-7 w-7 rounded-md border border-zinc-700/70 bg-gradient-to-b from-zinc-800 to-zinc-900 flex items-center justify-center text-zinc-300">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="font-semibold text-[15px] tracking-tight text-white">AgentCommerce</span>
+        <span class="font-mono text-[10px] text-zinc-500 border border-zinc-800 rounded px-1.5 py-px bg-panel">Merchant Growth Console</span>
+      </div>
+    </div>
+
+    <div class="hidden xl:flex items-center gap-1.5 ml-1 font-mono text-[11px] text-zinc-500">
+      <span class="text-zinc-600">Source:</span>
+      <span class="text-zinc-400">gated orders &middot; audit trail projection</span>
+    </div>
+
+    <div class="flex-1"></div>
+
+    <a href="/static/index.html"
+      class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-zinc-800 bg-panel text-zinc-400 text-[11px] font-medium hover:text-zinc-200 hover:border-zinc-700 transition-colors">
+      Command Center &rarr;
+    </a>
+
+    <button id="btn-refresh" class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-amber-500/30 bg-amber-500/[.07] text-amber-300 text-[11px] font-medium hover:border-amber-400/60 hover:bg-amber-500/15 transition-colors">
+      <svg id="icon-refresh" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+      Refresh
+    </button>
+  </header>
+
+  <main class="flex-1 w-full max-w-[1400px] mx-auto p-4 lg:p-6 flex flex-col gap-5">
+
+    <!-- Layer 2.5 revenue headline -->
+    <div class="bg-gradient-to-b from-amber-500/[.06] to-transparent border border-amber-500/20 rounded-lg p-5">
+      <div class="flex items-center gap-2 mb-1">
+        <span class="font-mono text-[9.5px] uppercase tracking-wider px-1.5 py-px rounded bg-amber-500/10 text-amber-300 border border-amber-500/30">Layer 2.5 Revenue Pass</span>
+        <span class="text-[11px] text-zinc-500">algorithmic accessory attach &middot; same deterministic gate, second order</span>
+      </div>
+      <div class="flex flex-wrap items-end gap-x-8 gap-y-3">
+        <div>
+          <div class="text-[10.5px] uppercase tracking-wider text-zinc-500 font-semibold mb-0.5">AOV Uplift</div>
+          <div id="kpi-uplift" class="text-3xl font-semibold font-mono text-amber-300">&mdash;</div>
+        </div>
+        <div class="text-[11px] text-zinc-500 pb-1.5 font-mono" id="uplift-note">
+          basket with attached accessory vs primary-only sessions
+        </div>
+      </div>
+    </div>
+
+    <!-- KPI grid -->
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div class="bg-panel border border-zinc-800/80 rounded-lg p-4">
+        <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold mb-1">AI Revenue</div>
+        <div id="kpi-revenue" class="text-xl font-semibold font-mono text-white tick">&mdash;</div>
+        <div class="text-[10px] text-zinc-600 mt-1 font-mono">confirmed &middot; INR</div>
+      </div>
+      <div class="bg-panel border border-zinc-800/80 rounded-lg p-4">
+        <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold mb-1">Confirmed Orders</div>
+        <div id="kpi-confirmed" class="text-xl font-semibold font-mono text-emerald-400 tick">&mdash;</div>
+        <div class="text-[10px] text-zinc-600 mt-1 font-mono"><span id="kpi-failed">0</span> failed &middot; released</div>
+      </div>
+      <div class="bg-panel border border-zinc-800/80 rounded-lg p-4">
+        <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold mb-1">AOV</div>
+        <div id="kpi-aov" class="text-xl font-semibold font-mono text-white tick">&mdash;</div>
+        <div class="text-[10px] text-zinc-600 mt-1 font-mono">per confirmed order</div>
+      </div>
+      <div class="bg-panel border border-zinc-800/80 rounded-lg p-4">
+        <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold mb-1">Upsell Attach Rate</div>
+        <div id="kpi-attach" class="text-xl font-semibold font-mono text-amber-300 tick">&mdash;</div>
+        <div class="text-[10px] text-zinc-600 mt-1 font-mono"><span id="kpi-attach-raw">0 / 0</span> offers settled</div>
+      </div>
+      <div class="bg-panel border border-zinc-800/80 rounded-lg p-4">
+        <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold mb-1">AOV Split</div>
+        <div class="text-[13px] font-mono mt-1.5 flex items-center justify-between">
+          <span class="text-zinc-500">w/ acc</span>
+          <span id="kpi-aov-with" class="text-amber-300 font-semibold">&mdash;</span>
+        </div>
+        <div class="text-[13px] font-mono mt-1 flex items-center justify-between">
+          <span class="text-zinc-500">primary</span>
+          <span id="kpi-aov-without" class="text-zinc-300 font-semibold">&mdash;</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent AI-attributed orders -->
+    <div class="bg-panel border border-zinc-800/80 rounded-lg overflow-hidden">
+      <div class="flex items-center justify-between px-4 h-11 border-b border-zinc-800/80">
+        <h2 class="text-[12.5px] font-medium text-zinc-200">AI-Buyer Order Ledger</h2>
+        <span class="font-mono text-[10px] text-zinc-600" id="ledger-note">auto-refresh 10s</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-[11.5px]">
+          <thead>
+            <tr class="text-[9.5px] uppercase tracking-wider text-zinc-600 border-b border-zinc-800/80 text-left">
+              <th class="px-4 py-2 font-medium">Order</th>
+              <th class="px-4 py-2 font-medium">Product</th>
+              <th class="px-4 py-2 font-medium">Merchant</th>
+              <th class="px-4 py-2 font-medium">Session</th>
+              <th class="px-4 py-2 font-medium text-right">Amount</th>
+              <th class="px-4 py-2 font-medium">Status</th>
+              <th class="px-4 py-2 font-medium text-right">Time</th>
+            </tr>
+          </thead>
+          <tbody id="orders-body">
+            <tr><td colspan="7" class="px-4 py-10 text-center text-zinc-600 font-mono text-[11px]">loading&hellip;</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <p class="text-[10.5px] text-zinc-600 font-mono px-1">
+      every number here is a projection of the same gated order rows the policy engine wrote &mdash;
+      no parallel books, no manual entries.
+    </p>
+  </main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const fmt = (v) => v == null ? "\u2014" : `\u20B9${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+  function statusCell(status) {
+    const map = {
+      confirmed: ["bg-emerald-500/10 text-emerald-400 border-emerald-500/30", "confirmed"],
+      awaiting_payment: ["bg-indigo-500/10 text-indigo-300 border-indigo-500/30", "awaiting"],
+      reserved: ["bg-indigo-500/10 text-indigo-300 border-indigo-500/30", "reserved"],
+      failed: ["bg-rose-500/10 text-rose-400 border-rose-500/30", "failed"],
+    };
+    const [cls, label] = map[status] || ["bg-zinc-500/10 text-zinc-400 border-zinc-500/30", status];
+    return `<span class="font-mono text-[9.5px] px-1.5 py-px rounded border ${cls}">${label}</span>`;
+  }
+
+  function render(m) {
+    $("kpi-uplift").textContent = m.aov_uplift_pct == null ? "\u2014" : `+${m.aov_uplift_pct}%`;
+    $("kpi-uplift").classList.remove("tick"); void $("kpi-uplift").offsetWidth; $("kpi-uplift").classList.add("tick");
+    $("uplift-note").textContent = m.aov_with_accessory_inr != null && m.aov_without_inr != null
+      ? `${fmt(m.aov_with_accessory_inr)} with accessory vs ${fmt(m.aov_without_inr)} primary-only`
+      : "basket with attached accessory vs primary-only sessions";
+
+    $("kpi-revenue").textContent = fmt(m.ai_revenue_inr);
+    $("kpi-confirmed").textContent = m.ai_orders_confirmed;
+    $("kpi-failed").textContent = m.ai_orders_failed;
+    $("kpi-aov").textContent = fmt(m.aov_inr);
+    $("kpi-attach").textContent = m.attach_rate == null ? "\u2014" : `${(m.attach_rate * 100).toFixed(0)}%`;
+    $("kpi-attach-raw").textContent = `${m.upsell_accepted} / ${m.upsell_offers}`;
+    $("kpi-aov-with").textContent = fmt(m.aov_with_accessory_inr);
+    $("kpi-aov-without").textContent = fmt(m.aov_without_inr);
+
+    const body = $("orders-body");
+    if (!m.recent.length) {
+      body.innerHTML = `<tr><td colspan="7" class="px-4 py-10 text-center text-zinc-600 font-mono text-[11px]">no AI-attributed orders yet &mdash; run the Command Center</td></tr>`;
+      return;
+    }
+    body.innerHTML = m.recent.map((o) => `
+      <tr class="border-b border-zinc-800/50 last:border-0 hover:bg-raise/60 transition-colors">
+        <td class="px-4 py-2.5 font-mono text-[10.5px] text-zinc-500">${o.order_id}</td>
+        <td class="px-4 py-2.5 text-zinc-200">${o.product_name}</td>
+        <td class="px-4 py-2.5 text-zinc-400">${o.merchant_name}</td>
+        <td class="px-4 py-2.5 font-mono text-[10.5px] text-zinc-500">${o.session_id || "\u2014"}</td>
+        <td class="px-4 py-2.5 text-right font-mono text-zinc-100">${fmt(o.amount)}</td>
+        <td class="px-4 py-2.5">${statusCell(o.status)}</td>
+        <td class="px-4 py-2.5 text-right font-mono text-[10.5px] text-zinc-600">${new Date(o.created_at).toLocaleTimeString([], { hour12: false })}</td>
+      </tr>`).join("");
+  }
+
+  async function refresh() {
+    const icon = $("icon-refresh");
+    icon.classList.add("animate-spin");
+    try {
+      const res = await fetch("/api/merchant/metrics?recent=25");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      render(await res.json());
+    } catch (err) {
+      $("orders-body").innerHTML = `<tr><td colspan="7" class="px-4 py-10 text-center text-rose-400 font-mono text-[11px]">metrics unavailable: ${err.message}</td></tr>`;
+    } finally {
+      icon.classList.remove("animate-spin");
+    }
+  }
+
+  $("btn-refresh").addEventListener("click", refresh);
+  refresh();
+  setInterval(refresh, 10000);
+})();
+</script>
+
+</body>
+</html>

@@ -36,6 +36,10 @@ class CheckoutVerifyRequest(BaseModel):
     signature: str
 
 
+class CheckoutAbandonRequest(BaseModel):
+    razorpay_order_id: str
+
+
 def _payment_entity(event: dict) -> dict:
     return (event.get("payload", {}).get("payment", {}) or {}).get("entity", {}) or {}
 
@@ -128,6 +132,23 @@ async def checkout_verify(
         payload.razorpay_order_id,
         payload.razorpay_payment_id,
         payload.signature,
+        session=session,
+    )
+    await session.commit()
+    return result
+
+
+@checkout_router.post("/abandon")
+async def checkout_abandon(payload: CheckoutAbandonRequest, session: AsyncSession = Depends(get_db)) -> dict:
+    """Widget dismissed without paying: release the reservation immediately.
+
+    Keeps the no-limbo guarantee on the live-checkout path — an abandoned
+    widget never leaves a unit reserved. Idempotent via fail_payment's own
+    state machine (already_failed / refused_confirmed / unknown_order).
+    """
+    result = await transaction_controller.fail_payment(
+        payload.razorpay_order_id,
+        reason="checkout abandoned before payment",
         session=session,
     )
     await session.commit()

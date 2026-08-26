@@ -7,6 +7,7 @@ Signature schemes exercised exactly as production verifies them:
 - checkout callback: HMAC-SHA256("{order_id}|{payment_id}", RAZORPAY_KEY_SECRET)
 """
 
+import base64
 import hashlib
 import hmac
 import json
@@ -23,7 +24,7 @@ from app.core.config import get_settings
 from app.models import VariantModel
 from app.models.transaction import AuditEventModel, DelegatedPolicyModel, OrderModel
 from app.schemas.transaction import DelegatedPolicy, ProposedAction, TransactionResult
-from app.services import razorpay_client
+from app.services import mandate_signing, razorpay_client
 from app.services.transaction_controller import execute
 
 MERCHANT = "m-techbazaar"
@@ -122,13 +123,15 @@ async def _awaiting_order(
 ) -> TransactionResult:
     """Run one gated purchase through to awaiting_payment and COMMIT it; the
     route handlers share this very session via the get_db override."""
-    policy = DelegatedPolicy(
-        id="delegation-pay-1",
-        max_transaction_amount=60000.0,
-        allowed_categories=["laptops"],
-        allowed_merchant_verified_only=True,
-        max_transactions=2,
-        expires_at=datetime.now(UTC) + timedelta(hours=1),
+    policy = mandate_signing.self_signed(
+        DelegatedPolicy(
+            id="delegation-pay-1",
+            max_transaction_amount=60000.0,
+            allowed_categories=["laptops"],
+            allowed_merchant_verified_only=True,
+            max_transactions=2,
+            expires_at=datetime.now(UTC) + timedelta(hours=1),
+        )
     )
     db_session.add(
         DelegatedPolicyModel(
@@ -139,6 +142,8 @@ async def _awaiting_order(
             max_transactions=policy.max_transactions,
             transactions_used=0,
             expires_at=policy.expires_at,
+            public_key=base64.b64decode(policy.public_key) if policy.public_key else None,
+            signature=base64.b64decode(policy.signature) if policy.signature else None,
         )
     )
     action = ProposedAction(
