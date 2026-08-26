@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentCommerce — Live Decision Trace</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --bg: #090A0F;
+    --panel: #0D0E14;
+    --raise: #12131A;
+    --line: #26262b;
+    --text: #e4e4e7;
+    --muted: #a1a1aa;
+    --dim: #52525b;
+    --ok: #34d399;      /* emerald-400: verified transactions */
+    --bad: #fb7185;     /* rose-400: blocked / failed */
+    --warn: #fbbf24;    /* amber-400: upsell */
+    --intent: #818cf8;  /* indigo-400: intent parsing */
+    --mono: 'JetBrains Mono', 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 9999px; }
+
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  header {
+    display: flex; align-items: center; gap: 12px;
+    height: 56px; padding: 0 22px;
+    border-bottom: 1px solid rgba(39,39,42,.8);
+    position: sticky; top: 0; background: rgba(9,10,15,.92); backdrop-filter: blur(8px); z-index: 5;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-mark {
+    width: 28px; height: 28px; border-radius: 6px;
+    border: 1px solid rgba(63,63,70,.7);
+    background: linear-gradient(to bottom, #27272a, #18181b);
+    display: flex; align-items: center; justify-content: center;
+    color: #d4d4d8; font-family: var(--mono); font-size: 13px; font-weight: 600;
+  }
+  header h1 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -.2px; color: #fff; white-space: nowrap; }
+  .version {
+    font-family: var(--mono); font-size: 10px; color: var(--dim);
+    border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px;
+    background: var(--panel); white-space: nowrap;
+  }
+  .standard { font-family: var(--mono); font-size: 11px; color: var(--dim); white-space: nowrap; }
+  .standard b { color: var(--muted); font-weight: 500; }
+
+  header input#session {
+    flex: 0 1 300px; min-width: 140px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    color: var(--text); padding: 7px 11px; font-family: var(--mono); font-size: 12px;
+  }
+  header input#session:focus { outline: none; border-color: #3f3f46; }
+  header button#connect {
+    background: #f4f4f5; border: none; color: #18181b; font-weight: 600; font-family: var(--sans);
+    padding: 7px 16px; border-radius: 6px; cursor: pointer; font-size: 12.5px; transition: background .15s;
+  }
+  header button#connect:hover { background: #fff; }
+  header a.backlink {
+    color: var(--muted); text-decoration: none; font-size: 12px;
+    padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
+    transition: color .15s, border-color .15s; white-space: nowrap;
+  }
+  header a.backlink:hover { color: var(--text); border-color: #3f3f46; }
+
+  #state {
+    margin-left: auto; display: flex; align-items: center; gap: 8px;
+    font-size: 11.5px; font-weight: 500; color: var(--dim);
+    border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px 4px 10px; background: var(--panel);
+    white-space: nowrap;
+  }
+  #state .dot { position: relative; width: 8px; height: 8px; border-radius: 50%; background: #52525b; flex: none; }
+  #state .dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; opacity: 0; }
+  #state.live { color: var(--ok); border-color: rgba(52,211,153,.3); }
+  #state.live .dot { background: var(--ok); }
+  #state.live .dot::after { animation: ping 2s cubic-bezier(0,0,.2,1) infinite; background: var(--ok); opacity: .55; }
+  @keyframes ping { 75%, 100% { transform: scale(2.2); opacity: 0; } }
+  #state.reconnecting { color: #fbbf24; }
+  #state.reconnecting .dot { background: #fbbf24; }
+
+  main { max-width: 860px; margin: 28px auto 64px; padding: 0 22px; }
+  #empty { color: var(--dim); text-align: center; margin-top: 96px; font-size: 13px; }
+  #empty code { font-family: var(--mono); background: var(--panel); border: 1px solid var(--line); padding: 2px 6px; border-radius: 5px; font-size: 11.5px; }
+
+  /* Timeline rail */
+  ol#timeline { list-style: none; margin: 0; padding: 0 0 0 28px; position: relative; }
+  ol#timeline::before {
+    content: ""; position: absolute; left: 8px; top: 6px; bottom: 6px;
+    width: 1px; background: var(--line);
+  }
+  li.event { position: relative; margin-bottom: 8px; animation: arrive .2s cubic-bezier(.16,1,.3,1); }
+  @keyframes arrive { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  li.event::before {
+    content: ""; position: absolute; left: -24.5px; top: 17px;
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--bg); border: 2px solid #71717a;
+  }
+  li.event.ok::before { border-color: var(--ok); }
+  li.event.blocked::before, li.event.failed::before { border-color: var(--bad); }
+  li.intent::before { border-color: var(--intent); }
+  li.optimizer::before { border-color: #38bdf8; }
+  li.upsell::before { border-color: var(--warn); }
+
+  .card {
+    background: var(--panel); border: 1px solid rgba(39,39,42,.8); border-radius: 8px;
+    cursor: pointer; overflow: hidden; transition: border-color .15s;
+  }
+  .card:hover { border-color: #3f3f46; }
+
+  .row { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px; min-width: 0; }
+  time { font-family: var(--mono); font-size: 10.5px; color: var(--dim); flex: 0 0 auto; }
+  .step {
+    font-family: var(--mono); font-size: 9.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+    padding: 2px 7px; border-radius: 4px; border: 1px solid; white-space: nowrap; flex: 0 0 auto;
+  }
+  li.intent .step { color: var(--intent); background: rgba(129,140,248,.08); border-color: rgba(129,140,248,.35); }
+  li.optimizer .step { color: #38bdf8; background: rgba(56,189,248,.08); border-color: rgba(56,189,248,.35); }
+  li.policy-ok .step { color: var(--ok); background: rgba(52,211,153,.08); border-color: rgba(52,211,153,.35); }
+  li.event.ok:not(.intent):not(.optimizer):not(.upsell):not(.policy-ok) .step,
+  li.settlement .step { color: var(--ok); background: rgba(52,211,153,.08); border-color: rgba(52,211,153,.35); }
+  li.upsell .step { color: var(--warn); background: rgba(251,191,36,.08); border-color: rgba(251,191,36,.35); }
+  li.event.blocked .step, li.event.failed .step { color: var(--bad); background: rgba(251,113,133,.08); border-color: rgba(251,113,133,.35); }
+
+  .summary { flex: 1; min-width: 0; font-size: 13px; color: #d4d4d8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; flex: 0 0 auto; }
+  li.event.ok .status { color: var(--dim); }
+  li.event.blocked .status, li.event.failed .status { color: var(--bad); }
+  .seq { font-family: var(--mono); font-size: 10px; color: var(--dim); flex: 0 0 auto; }
+  .chev { color: var(--dim); transition: transform .18s; flex: 0 0 auto; display: flex; }
+  li.event.open .chev { transform: rotate(180deg); }
+  .chev svg { width: 11px; height: 11px; }
+
+  /* Smooth accordion */
+  .detail-wrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .26s cubic-bezier(.16,1,.3,1); }
+  li.event.open .detail-wrap { grid-template-rows: 1fr; }
+  .detail-clip { overflow: hidden; min-height: 0; }
+
+  pre.detail {
+    margin: 0; padding: 10px 16px 14px 16px;
+    border-top: 1px solid rgba(39,39,42,.7); background: rgba(0,0,0,.28);
+    font-family: var(--mono); font-size: 11.5px; line-height: 1.6;
+    color: #a1a1aa; white-space: pre-wrap; word-break: break-word;
+    max-height: 320px; overflow-y: auto;
+  }
+  .copyrow {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 16px 0 16px;
+  }
+  .copyrow span { font-family: var(--mono); font-size: 9.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
+  .btn-copy-payload {
+    background: none; border: none; cursor: pointer;
+    font-family: var(--mono); font-size: 10.5px; color: var(--dim); padding: 0;
+  }
+  .btn-copy-payload:hover { color: var(--text); }
+
+  /* JSON syntax highlighting */
+  .jx-key { color: #7dd3fc; } .jx-str { color: #a5b4fc; } .jx-num { color: var(--warn); }
+  .jx-bool { color: #f472b6; } .jx-null { color: var(--dim); }
+
+  /* Optimizer math view — styled calculation table */
+  .mathbox {
+    margin: 0; padding: 12px 16px; border-top: 1px solid rgba(39,39,42,.7);
+    background: rgba(56,189,248,.03);
+  }
+  .mathbox .mhead {
+    font-family: var(--mono); font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase;
+    color: #38bdf8; margin-bottom: 8px;
+  }
+  .mathbox table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  .mathbox thead th {
+    text-align: left; font-family: var(--sans); font-weight: 500; font-size: 9px; text-transform: uppercase;
+    letter-spacing: .07em; color: var(--dim); padding-bottom: 5px; border-bottom: 1px solid var(--line);
+  }
+  .mathbox tbody td {
+    padding: 4px 8px 4px 0; border-bottom: 1px solid rgba(39,39,42,.45);
+    font-family: var(--mono); font-size: 11px; color: var(--muted); vertical-align: baseline;
+  }
+  .mathbox tr:last-child td { border-bottom: none; }
+  .mathbox td.mcalc { color: var(--dim); font-size: 10px; }
+  .mathbox td.mscore { text-align: right; color: var(--text); white-space: nowrap; }
+  .mathbox tr.win td { color: var(--ok); font-weight: 600; }
+  .mathbox tr.win td.mcalc, .mathbox tr.win td.mscore { color: var(--ok); }
+  .mathbox .wchips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+  .mathbox .wchip {
+    font-family: var(--mono); font-size: 10px; color: #7dd3fc;
+    background: rgba(56,189,248,.08); border: 1px solid rgba(56,189,248,.3);
+    padding: 1px 7px; border-radius: 999px;
+  }
+  .mathbox .mnote { margin-top: 7px; font-family: var(--mono); font-size: 10.5px; color: var(--warn); }
+
+  /* Machine mandate viewer */
+  .mandaterow { padding: 8px 16px 10px 16px; border-top: 1px solid rgba(39,39,42,.7); }
+  .mandatebtn {
+    background: var(--raise); color: #7dd3fc; border: 1px solid rgba(56,189,248,.35);
+    font-family: var(--mono); font-size: 11.5px; padding: 6px 12px; border-radius: 6px; cursor: pointer;
+    transition: background .15s;
+  }
+  .mandatebtn:hover { background: rgba(56,189,248,.1); }
+
+  #mandate-modal { display: none; position: fixed; inset: 0; background: rgba(9,10,15,.82); z-index: 50; align-items: center; justify-content: center; }
+  #mandate-modal.show { display: flex; }
+  .mmodal-panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    width: min(760px, 92vw); max-height: 84vh; display: flex; flex-direction: column;
+    box-shadow: 0 24px 60px rgba(0,0,0,.5);
+  }
+  .mmodal-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; border-bottom: 1px solid var(--line);
+    font-family: var(--mono); font-size: 12px; color: #7dd3fc;
+  }
+  .mmodal-head button {
+    background: none; border: 1px solid var(--line); color: var(--muted);
+    border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 11px; font-family: var(--mono);
+  }
+  #resume-follow.show { display: block; }
+
+  @media (max-width: 900px) {
+    header { flex-wrap: wrap; height: auto; padding: 10px 16px; row-gap: 8px; }
+    .standard { display: none; }
+    main { margin-top: 20px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span class="brand-mark">&#9763;</span>
+    <h1>AgentCommerce</h1>
+    <span class="version">v1.0-alpha &bull; Track 01</span>
+  </div>
+  <span class="standard">Standard: <b>NPCI UAP / AP2 Delegated Mandate</b></span>
+  <input id="session" placeholder="session_id" spellcheck="false" autocomplete="off">
+  <button id="connect">Connect</button>
+  <a class="backlink" href="/static/index.html">Command Center &rarr;</a>
+  <div id="state"><span class="dot"></span><span id="state-text">disconnected</span></div>
+</header>
+
+<main>
+  <p id="empty">Enter a session id (or open this page as <code>?session=&lt;id&gt;</code>) and connect.</p>
+  <ol id="timeline"></ol>
+</main>
+
+<button id="resume-follow">&darr; resume follow</button>
+
+<script>
+(() => {
+  const wsScheme = location.protocol === "https:" ? "wss" : "ws";
+  const $ = (id) => document.getElementById(id);
+  const input = $("session"), button = $("connect"),
+        timeline = $("timeline"), empty = $("empty"), stateEl = $("state");
+
+  let ws = null, retryMs = 1000, wantConnected = false;
+  let followTail = true;
+
+  // ---- state pill ---------------------------------------------------------
+  function setState(mode, text) {
+    stateEl.className = mode === "live" ? "live" : mode;
+    $("state-text").textContent = mode === "live"
+      ? `WebSocket Connected \u00b7 ${text || ""}`.trim()
+      : text;
+  }
+
+  // ---- step taxonomy + JSON highlighting ----------------------------------
+  function stepClass(step, status) {
+    const s = (step || "").toLowerCase();
+    if (s.includes("intent")) return "intent";
+    if (s.includes("optim") || s.includes("candidate") || s.includes("score")) return "optimizer";
+    if (s.includes("upsell")) return "upsell";
+    if ((s.includes("policy") || s.includes("reserv")) && status !== "blocked" && status !== "failed") return "policy-ok";
+    if (s.includes("mandate_inv")) return "blocked";
+    if (s.includes("mandate_ver")) return "policy-ok";
+    if (s.includes("razorpay") || s.includes("payment") || s.includes("order")) return "settlement";
+    return "";
+  }
+
+  function highlightJson(json) {
+    const token = /("(?:\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\btrue\b|\bfalse\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+    let out = "", last = 0;
+    for (const m of json.matchAll(token)) {
+      out += escapeHtml(json.slice(last, m.index));
+      const t = m[0];
+      const cls = /^"/.test(t) ? (/:$/.test(t) ? "jx-key" : "jx-str")
+        : /true|false/.test(t) ? "jx-bool"
+        : t === "null" ? "jx-null" : "jx-num";
+      out += `<span class="${cls}">${escapeHtml(t)}</span>`;
+      last = m.index + t.length;
+    }
+    return out + escapeHtml(json.slice(last));
+  }
+
+  // ---- rendering ----------------------------------------------------------
+  function render(ev) {
+    empty.style.display = "none";
+    const li = document.createElement("li");
+    const status = ev.status || "ok";
+    li.className = `event ${status === "ok" ? stepClass(ev.step, status) : status}`;
+
+    const when = new Date(ev.ts || Date.now());
+    const hhmmss = when.toLocaleTimeString([], { hour12: false });
+    const summary = ev.message || ev.step;
+
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML =
+      `<time>${hhmmss}</time>` +
+      `<span class="step">${escapeHtml(ev.step)}</span>` +
+      `<span class="summary">${escapeHtml(summary)}</span>` +
+      `<span class="status">${escapeHtml(status)}</span>` +
+      `<span class="seq">#${ev.sequence_number ?? "\u2014"}</span>` +
+      `<span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>`;
+
+    row.addEventListener("click", () => li.classList.toggle("open"));
+
+    li.append(row);
+
+    // Styled optimizer math view (rendered before raw JSON)
+    if (ev.step === "optimizer_scored" && ev.detail?.candidates_evaluated?.length) {
+      li.append(mathBox(ev.detail));
+    }
+    if (SETTLEMENT_STEPS.has(ev.step)) {
+      li.append(mandateRow());
+    }
+
+    // Expandable JSON payload with copy button
+    const detailWrap = document.createElement("div");
+    detailWrap.className = "detail-wrap";
+    const clip = document.createElement("div");
+    clip.className = "detail-clip";
+
+    const copyRow = document.createElement("div");
+    copyRow.className = "copyrow";
+    copyRow.innerHTML = `<span>payload</span><button class="btn-copy-payload">copy payload</button>`;
+    copyRow.querySelector(".btn-copy-payload").addEventListener("click", (e) => {
+      e.stopPropagation();
+      navigator.clipboard.writeText(JSON.stringify(ev.detail ?? {}, null, 2));
+    });
+
+    const detail = document.createElement("pre");
+    detail.className = "detail";
+    detail.innerHTML = highlightJson(JSON.stringify(ev.detail ?? {}, null, 2));
+
+    clip.append(copyRow, detail);
+    detailWrap.appendChild(clip);
+    li.append(detailWrap);
+
+    timeline.append(li);
+
+    // Follow tail unless reviewer scrolled up
+    if (followTail) window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+  }
+
+  // ---- auto-scroll lock -----------------------------------------------------
+  let scrollTimer = null;
+  window.addEventListener("scroll", () => {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => {
+      const nearBottom = innerHeight + scrollY >= document.body.offsetHeight - 140;
+      followTail = nearBottom;
+      $("resume-follow").className = nearBottom ? "" : "show";
+    }, 80);
+  }, { passive: true });
+
+  $("resume-follow").addEventListener("click", () => {
+    followTail = true;
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+  });
+
+  // ---- optimizer arithmetic + machine mandate ------------------------------
+  const SETTLEMENT_STEPS = new Set(["razorpay_order_created", "order_confirmed", "payment_failed"]);
+
+  function mathBox(d) {
+    const box = document.createElement("div");
+    box.className = "mathbox";
+    const chips = Object.entries(d.derived_weights || {})
+      .map(([f, w]) => `<span class="wchip">${escapeHtml(f)} &times; ${w}</span>`).join("");
+    const rows = d.candidates_evaluated
+      .map((c, i) =>
+        `<tr${i === 0 ? ' class="win"' : ""}>` +
+        `<td>${i === 0 ? "\u2605 " : ""}${escapeHtml(c.product_id)}</td>` +
+        `<td class="mcalc">${escapeHtml(c.calculation)}</td></tr>`)
+      .join("");
+    const tie = d.tiebreaker_applied
+      ? `<div class="mnote">tie on score \u2192 product-id ascending tiebreak decided the winner</div>`
+      : "";
+    box.innerHTML =
+      `<div class="mhead">score = \u03a3 (min-max normalized \u00d7 derived weight) \u2014 deterministic arithmetic, no LLM</div>` +
+      `<div class="wchips">${chips}</div>` +
+      `<table><thead><tr><th>Candidate</th><th>Normalized Score Calculation</th></tr></thead><tbody>${rows}</tbody></table>${tie}`;
+    return box;
+  }
+
+  function mandateRow() {
+    const wrap = document.createElement("div");
+    wrap.className = "mandaterow";
+    const btn = document.createElement("button");
+    btn.className = "mandatebtn";
+    btn.textContent = "\u2929 View Machine Mandate JSON";
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const sid = input.value.trim();
+      try {
+        const res = await fetch(`/api/demo/mandate/${encodeURIComponent(sid)}`);
+        const body = await res.json();
+        showModal(res.ok ? JSON.stringify(body, null, 2) : null, res.ok ? null : (body.detail || `HTTP ${res.status}`));
+      } catch (err) { showModal(null, String(err)); }
+    });
+    wrap.append(btn);
+    return wrap;
+  }
+
+  function showModal(text, err) {
+    let modal = document.getElementById("mandate-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "mandate-modal";
+      modal.innerHTML =
+        `<div class="mmodal-panel"><div class="mmodal-head">` +
+        `<span>machine mandate \u2014 AP2/x402-draft</span><button id="mandate-close">close</button>` +
+        `</div><pre id="mandate-pre"></pre></div>`;
+      document.body.append(modal);
+      document.getElementById("mandate-close").addEventListener("click", () => modal.classList.remove("show"));
+      modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.remove("show"); });
+    }
+    document.getElementById("mandate-pre").textContent = err ? `ERROR: ${err}` : text;
+    modal.classList.add("show");
+  }
+
+  function escapeHtml(s) {
+    return String(s ?? "").replace(/[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // ---- sequence ordering ----------------------------------------------------
+  // Frames carry a per-session sequence_number. History replays contiguous;
+  // live frames can interleave (own-session vs in-transaction writes), so
+  // buffer and release in sequence order, flushing around gaps (rolled-back
+  // transactions consume a number without persisting an event).
+  let lastSeq = 0;
+  const pending = new Map();
+  let gapTimer = null;
+
+  function accept(ev) {
+    const seq = ev.sequence_number;
+    if (typeof seq !== "number") { render(ev); return; }  // legacy frame
+    if (seq <= lastSeq) return;                            // duplicate/late
+    pending.set(seq, ev);
+    flushReady();
+    scheduleGapFlush();
+  }
+
+  function flushReady() {
+    while (pending.has(lastSeq + 1)) render(pending.get(++lastSeq)), pending.delete(lastSeq);
+    if (!pending.size && gapTimer) { clearTimeout(gapTimer); gapTimer = null; }
+  }
+
+  function scheduleGapFlush() {
+    if (gapTimer) return;
+    gapTimer = setTimeout(() => {
+      gapTimer = null;
+      for (const seq of [...pending.keys()].sort((a, b) => a - b)) {
+        render(pending.get(seq));
+        lastSeq = Math.max(lastSeq, seq);
+        pending.delete(seq);
+      }
+    }, 800);
+  }
+
+  function clearTimeline() {
+    timeline.replaceChildren();
+    empty.style.display = "";
+    lastSeq = 0;
+    pending.clear();
+    if (gapTimer) { clearTimeout(gapTimer); gapTimer = null; }
+  }
+
+  // ---- websocket lifecycle -------------------------------------------------
+  function connect() {
+    const sid = input.value.trim();
+    if (!sid) { input.focus(); return; }
+    history.replaceState(null, "", `?session=${encodeURIComponent(sid)}`);
+    if (ws) { wantConnected = false; ws.close(); }
+
+    wantConnected = true;
+    setState("reconnecting", "connecting\u2026");
+    clearTimeline();
+    ws = new WebSocket(`${wsScheme}://${location.host}/ws/audit/${encodeURIComponent(sid)}`);
+
+    ws.onopen = () => { retryMs = 1000; followTail = true; setState("live", sid); };
+    ws.onmessage = (m) => {
+      let ev; try { ev = JSON.parse(m.data); } catch { return; }
+      if (ev.type === "heartbeat") return;   // keepalive, not an event
+      accept(ev);
+    };
+    ws.onclose = () => {
+      setState("reconnecting", "reconnecting\u2026");
+      if (wantConnected) { setTimeout(connect, retryMs); retryMs = Math.min(retryMs * 2, 8000); }
+    };
+    ws.onerror = () => ws.close();
+  }
+
+  button.addEventListener("click", () => { retryMs = 1000; connect(); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { retryMs = 1000; connect(); } });
+
+  const preset = new URLSearchParams(location.search).get("session");
+  if (preset) { input.value = preset; connect(); } else { input.focus(); }
+})();
+</script>
+</body>
+</html>

@@ -16,6 +16,7 @@ Module-boundary enforcement of "the LLM can't move money":
 from datetime import UTC, datetime
 
 from app.schemas.transaction import AuthorizationResult, DelegatedPolicy, ProposedAction
+from app.services import mandate_signing
 
 
 def _expired(policy: DelegatedPolicy, now: datetime) -> bool:
@@ -34,10 +35,24 @@ def authorize(
 ) -> AuthorizationResult:
     """Evaluate every rule; first failure wins so reasons stay singular.
 
-    Order: expiry -> category -> merchant verification -> amount cap ->
-    transaction cap. `now` is injectable for deterministic tests.
+    Order: mandate signature integrity -> expiry -> category -> merchant
+    verification -> amount cap -> transaction cap. `now` is injectable for
+    deterministic tests.
     """
     current = now or datetime.now(UTC)
+
+    # Mandate integrity FIRST: a policy whose signed constraints no longer
+    # match its content is tampered evidence -- refuse before any other rule.
+    if not mandate_signing.verify_mandate(policy):
+        return AuthorizationResult(
+            authorized=False,
+            reason=(
+                "Policy mandate failed integrity check — refusing to authorize. "
+                f"Policy {policy.id!r} does not match its Ed25519 signature "
+                "(tampered, unsigned, or malformed); no money moved."
+            ),
+            failed_rule="mandate_signature_invalid",
+        )
 
     if _expired(policy, current):
         return AuthorizationResult(

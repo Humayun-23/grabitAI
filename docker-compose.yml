@@ -3,11 +3,15 @@ services:
     build: ./backend
     ports:
       - "8000:8000"
+    # Secrets come from backend/.env (mounted at /app/.env). Empty-default
+    # ${VAR:-} entries here would shadow it: pydantic-settings prefers real
+    # env vars, so an injected "" disables the key even when .env has one.
     environment:
       DATABASE_URL: postgresql+asyncpg://grabitai:grabitai@postgres:5432/grabitai
       REDIS_URL: redis://redis:6379/0
-      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
-      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+    volumes:
+      - ./backend:/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     depends_on:
       postgres:
         condition: service_healthy

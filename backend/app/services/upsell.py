@@ -22,10 +22,11 @@ from contextlib import asynccontextmanager
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.text import singularize
 from app.models import ProductModel, VariantModel
 from app.schemas.commerce import Product
 from app.schemas.upsell import UpsellSuggestion
+from app.services import audit_trail
+from app.services.taxonomy import normalize_category
 
 
 @asynccontextmanager
@@ -41,7 +42,11 @@ async def _session_or(session: AsyncSession | None) -> AsyncIterator[AsyncSessio
 
 
 async def suggest_upsell(
-    selected: Product, merchant_id: str, *, session: AsyncSession | None = None
+    selected: Product,
+    merchant_id: str,
+    *,
+    session: AsyncSession | None = None,
+    session_id: str = "default",
 ) -> UpsellSuggestion | None:
     """Find the merchant's best in-stock complement to `selected`.
 
@@ -58,15 +63,15 @@ async def suggest_upsell(
                 )
             )
         ).all()
-        wanted = singularize(selected.category)
+        wanted = normalize_category(selected.category)
         complements = [
             p
             for p in rows
-            if any(singularize(c) == wanted for c in (p.accessory_for_categories or []))
+            if wanted and any(normalize_category(c) == wanted for c in (p.accessory_for_categories or []))
         ]
         if not complements:
+            await _log_declined(session_id, selected, merchant_id, "no complement-tagged products")
             return None
-
         stock_rows = (
             await s.execute(
                 select(VariantModel.product_id, VariantModel.stock_qty).where(
@@ -78,8 +83,8 @@ async def suggest_upsell(
         in_stock = {pid for pid, qty in stock_rows if qty > 0}
         complements = [p for p in complements if p.id in in_stock]
         if not complements:
+            await _log_declined(session_id, selected, merchant_id, "complements out of stock")
             return None
-
         complements.sort(key=lambda p: (p.base_price, p.id))
         chosen = complements[0]
 
@@ -89,4 +94,25 @@ async def suggest_upsell(
         price=float(chosen.base_price),
         requires_policy_check=True,
     )
+    await audit_trail.log_event(
+        session_id,
+        "upsell_suggested",
+        {
+            "selected_product_id": selected.id,
+            "product_id": chosen.id,
+            "price": float(chosen.base_price),
+            "reason": suggestion.reason,
+        },
+        message=f"Suggested {chosen.name} at INR {float(chosen.base_price):,.0f} alongside {selected.name}.",
+    )
     return suggestion
+
+
+
+async def _log_declined(session_id: str, selected: Product, merchant_id: str, reason: str) -> None:
+    await audit_trail.log_event(
+        session_id,
+        "upsell_declined",
+        {"selected_product_id": selected.id, "merchant_id": merchant_id, "reason": reason},
+        message=f"No upsell offered for {selected.name}: {reason}.",
+    )
