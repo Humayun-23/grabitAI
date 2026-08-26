@@ -124,6 +124,16 @@ failed audit event is written first), `404` for unknown catalog ids.
 | `GET /api/commerce/variants/{variant_id}/price` | Base price + variant delta |
 | `POST /api/commerce/calculate-total` | `{variant_id, fulfillment_option}` → total |
 
+
+### `GET /.well-known/ai-commerce.json`
+
+Agent-discovery manifest for external AI buyers: protocol vocabulary
+(NPCI UAP / AP2 Intent-Mandate / x402-style settlement), the federated
+merchant identity, the full live catalog with per-merchant trust data
+(verified, reliability score), the mandate policy schema, Razorpay test-mode
+payment capabilities and guarantees, and every agent-facing endpoint.
+No auth; a pure projection of the products + merchants tables.
+
 ## Payments
 
 ### `POST /api/webhooks/razorpay`

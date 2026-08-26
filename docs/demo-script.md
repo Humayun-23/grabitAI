@@ -136,6 +136,16 @@ field, wrong key, malformed signature, full gate chain) and
 `…::test_execute_with_tampered_row_blocks_and_audits_mandate_invalid` for the
 end-to-end DB-row tamper.
 
+## UI preset — Cross-Merchant Trust (federation showcase)
+
+The demo UI's emerald **Cross-Merchant Trust** preset button tells the
+federation story in one click: the same Book B 14 hardware, three sellers
+(Apex 0.95 / TechBazaar 0.87 / QuickDeals 0.70 reliability), and a query that
+de-emphasizes specs and price — so merchant trust, return policy, and
+delivery decide. The optimizer picks Apex despite it being the most
+expensive; the `optimizer_scored` audit detail shows all three identical
+laptops ranked adjacent by merchant factors.
+
 ## Fallback if the LLM is rate-limited on stage
 
 The demo endpoint needs `ANTHROPIC_API_KEY` only for step 1. If the provider

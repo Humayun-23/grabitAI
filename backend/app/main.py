@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.router import api_router
 from app.api.routes.audit_stream import router as audit_stream_router
+from app.api.routes.discovery import router as discovery_router
 from app.core.redis import close_redis
 
 
@@ -35,6 +36,7 @@ def create_app() -> FastAPI:
         return FileResponse(static_dir / "index.html")
 
     app.include_router(audit_stream_router)
+    app.include_router(discovery_router)
 
     return app
 

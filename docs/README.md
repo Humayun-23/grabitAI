@@ -16,13 +16,15 @@ These docs cover what was built and how to run it.
 | [api.md](api.md) | Full HTTP + WebSocket surface with request/response examples |
 | [audit-events.md](audit-events.md) | Audit event catalog, wire format, Redis pub/sub + live trace UI |
 | [demo-script.md](demo-script.md) | The buildathon demo: four scripted scenarios, how to run them live |
+| [judge-handout.md](judge-handout.md) | One-page bar → proof map: what to point at on screen, and the test that backs each claim |
 | [development.md](development.md) | Setup, commands, env vars, testing conventions |
 
 ## What was built (summary)
 
-One domain — electronics, across THREE verified merchants (TechBazaar, Apex
-Tech Store, QuickDeals Electronics; 12 laptops + 3 accessories, including the
-same Laptop B model sold by two competing merchants) —
+One domain — electronics, across THREE verified merchants
+(TechBazaar, Apex Tech Store, QuickDeals Electronics; 13 laptops + 3
+accessories, including the same Laptop B model sold by three competing
+merchants) —
 built end to end:
 
 1. **Catalog & normalization** — machine-readable merchant catalog

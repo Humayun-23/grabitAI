@@ -7,6 +7,8 @@ including the honest attach-rate denominator (recorded offers, not views).
 
 import pytest
 
+from app.scripts.seed import seed_history
+from app.services import merchant_metrics
 from tests.test_demo import COLLEGE_QUERY, _policy
 
 
@@ -65,3 +67,21 @@ async def test_metrics_on_empty_ledger(db_session, api_client) -> None:
     assert m["attach_rate"] is None  # no offers recorded -> no vanity ratio
     assert m["aov_uplift_pct"] is None
     assert m["recent"] == []
+
+
+async def test_seed_history_projects_exact_console_numbers(db_session) -> None:
+    # conftest does NOT seed history; this call is the only source of rows.
+    await seed_history(db_session)
+
+    m = await merchant_metrics.growth_metrics(db_session)
+
+    assert m.ai_orders_confirmed == 8
+    assert m.ai_orders_failed == 1
+    assert m.ai_revenue_inr == pytest.approx(246986.0)
+    assert m.aov_inr == pytest.approx(30873.25)
+    assert m.upsell_offers == 6
+    assert m.upsell_accepted == 3
+    assert m.attach_rate == 0.5
+    assert m.aov_with_accessory_inr == pytest.approx(50662.33, abs=0.01)
+    assert m.aov_without_inr == pytest.approx(47499.5)
+    assert m.aov_uplift_pct == pytest.approx(6.7, abs=0.1)
