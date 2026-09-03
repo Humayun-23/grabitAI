@@ -22,6 +22,7 @@ client would explode with 'Future attached to a different loop'.
 """
 
 import asyncio
+import hashlib
 import json
 import logging
 import weakref
@@ -49,7 +50,6 @@ def channel_for(session_id: str) -> str:
     """Redis pub/sub channel carrying one session's live decision trace."""
     return f"audit:{session_id}"
 
-
 def serialize(event: AuditEventModel) -> dict:
     """Wire format shared by Redis publishes and WebSocket frames."""
     created = event.created_at or datetime.now(UTC)
@@ -62,6 +62,8 @@ def serialize(event: AuditEventModel) -> dict:
         "status": event.status,
         "message": event.message,
         "detail": event.detail or {},
+        "prev_hash": event.prev_hash,
+        "event_hash": event.event_hash,
     }
 
 
@@ -137,6 +139,54 @@ async def _next_sequence(session_id: str) -> int:
         return seq
 
 
+# --- tamper-evident hash chain -----------------------------------------------------
+#
+# event_hash = SHA256(canonical event bytes + prev_hash), genesis prev is
+# "GENESIS:{session_id}". Fork-free for single-context sessions (one writer,
+# one transaction context — true of the demo and MCP purchase flows);
+# mixed-context sessions can fork when an own-session write cannot yet see an
+# uncommitted caller-tx predecessor, and verify reports the fork.
+
+def genesis_prev(session_id: str) -> str:
+    """Chain anchor for a session with no predecessor yet."""
+    return f"GENESIS:{session_id}"
+
+
+def chain_hash(
+    session_id: str,
+    sequence_number: int,
+    step: str,
+    status: str,
+    message: str,
+    detail: dict,
+    prev_hash: str,
+) -> str:
+    """Pure hash over the canonical event bytes chained to the predecessor."""
+    canonical = json.dumps(
+        {
+            "session_id": session_id,
+            "sequence_number": sequence_number,
+            "step": step,
+            "status": status,
+            "message": message,
+            "detail": detail,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
+    return hashlib.sha256((canonical + prev_hash).encode()).hexdigest()
+
+
+async def _predecessor_hash(session: AsyncSession, session_id: str, seq: int) -> str | None:
+    """Hash of the latest same-session event below `seq`, if it is chained."""
+    return await session.scalar(
+        select(AuditEventModel.event_hash)
+        .where(AuditEventModel.session_id == session_id, AuditEventModel.sequence_number < seq)
+        .order_by(AuditEventModel.sequence_number.desc(), AuditEventModel.id.desc())
+        .limit(1)
+    )
+
 # --- write path ------------------------------------------------------------------
 
 
@@ -164,20 +214,31 @@ async def log_event(
 
     The per-session `sequence_number` is allocated atomically at log-call
     time, giving replay and live streams a deterministic order across mixed
-    transaction contexts."""
-    event = AuditEventModel(
-        session_id=session_id,
-        sequence_number=await _next_sequence(session_id),
-        step=step,
-        message=message,
-        detail=detail or {},
-        status=status,
-    )
+    transaction contexts. The event is hash-chained to its predecessor so
+    the timeline is tamper-evident (see `verify_chain`)."""
+    seq = await _next_sequence(session_id)
+    body = detail or {}
+
+    async def _build(session: AsyncSession) -> AuditEventModel:
+        prev = await _predecessor_hash(session, session_id, seq) or genesis_prev(session_id)
+        return AuditEventModel(
+            session_id=session_id,
+            sequence_number=seq,
+            step=step,
+            message=message,
+            detail=body,
+            status=status,
+            prev_hash=prev,
+            event_hash=chain_hash(session_id, seq, step, status, message, body, prev),
+        )
+
     if db is not None:
+        event = await _build(db)
         db.add(event)
         await db.flush()
     else:
         async with own_session() as s:
+            event = await _build(s)
             s.add(event)
             await s.commit()
             await s.refresh(event)  # pull server-managed id/created_at
@@ -200,3 +261,51 @@ async def recent_events(session_id: str, *, limit: int = HISTORY_LIMIT) -> list[
             )
         ).all()
     return list(rows)
+
+async def verify_chain(session_id: str) -> dict:
+    """Recompute one session's hash chain; read-only, never logs an event.
+
+    Returns {"session_id", "ok", "checked", "broken_at", "reason"} where
+    `broken_at` is the first failing sequence_number (None when ok) and
+    `reason` is one of "ok" | "no_events" | "unchained_legacy" |
+    "prev_mismatch" | "hash_mismatch"."""
+    events = await recent_events(session_id, limit=10_000)
+    if not events:
+        return {"session_id": session_id, "ok": False, "checked": 0, "broken_at": None, "reason": "no_events"}
+    prev = genesis_prev(session_id)
+    for checked, event in enumerate(events):
+        if not event.prev_hash or not event.event_hash:
+            return {
+                "session_id": session_id,
+                "ok": False,
+                "checked": checked,
+                "broken_at": event.sequence_number,
+                "reason": "unchained_legacy",
+            }
+        if event.prev_hash != prev:
+            return {
+                "session_id": session_id,
+                "ok": False,
+                "checked": checked,
+                "broken_at": event.sequence_number,
+                "reason": "prev_mismatch",
+            }
+        expected = chain_hash(
+            session_id,
+            event.sequence_number,
+            event.step,
+            event.status,
+            event.message,
+            event.detail or {},
+            prev,
+        )
+        if event.event_hash != expected:
+            return {
+                "session_id": session_id,
+                "ok": False,
+                "checked": checked,
+                "broken_at": event.sequence_number,
+                "reason": "hash_mismatch",
+            }
+        prev = event.event_hash
+    return {"session_id": session_id, "ok": True, "checked": len(events), "broken_at": None, "reason": "ok"}

@@ -54,6 +54,11 @@ class AuditEventModel(Base):
     message: Mapped[str] = mapped_column(Text, default="")
     detail: Mapped[dict] = mapped_column(JSONB, default=dict)
     status: Mapped[str] = mapped_column(String(16), default="ok")
+    # Tamper-evident hash chain: event_hash = SHA256(canonical event bytes +
+    # prev_hash); genesis prev is "GENESIS:{session_id}". Nullable so legacy
+    # rows stay readable; NULL means unchained (verify reports, never passes).
+    prev_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
+    event_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
 
 
 class AuditSessionCounterModel(Base):

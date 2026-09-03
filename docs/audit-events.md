@@ -28,8 +28,12 @@ judge-facing timeline.
 `status` ∈ `ok | blocked | failed`. `message` is the human-readable one-line
 summary shown in the timeline; `detail` is the expandable JSON (score
 breakdowns, failed policy rules, order ids, …). `sequence_number` is a
-per-session monotonic counter allocated atomically at log-call time — it, not
-the physical insertion id, defines trace order.
+per-session monotonic counter allocated at log-call time — it, not the
+physical insertion id, defines trace order. Every event also carries
+`prev_hash` / `event_hash`: `event_hash =
+SHA256(canonical(session_id, sequence_number, step, status, message, detail) +
+prev_hash)`, genesis `prev_hash = "GENESIS:{session_id}"` — see Chain
+verification below.
 
 ## Event catalog
 
@@ -95,3 +99,17 @@ Guarantees worth pointing at during the demo:
 one-line summary, status color (green `ok`, red `blocked`/`failed`); click a
 row to expand the full `detail` JSON. Auto-reconnects with backoff, replays
 history on every connect, and follows the tail unless you scroll up.
+
+## Chain verification
+
+`GET /api/audit/verify/{session_id}` recomputes the session's hash chain from
+genesis and returns `{ok, checked, broken_at, reason}`. The verifier is
+read-only — it never logs an event, since logging would mutate the chain it
+checks. `reason` ∈ `ok | no_events | unchained_legacy | prev_mismatch |
+hash_mismatch`. Pre-migration rows have NULL hashes and report
+`unchained_legacy`; `python -m app.scripts.backfill_chain` chains
+all-NULL sessions in place (sessions straddling the migration keep
+reporting legacy — rewriting published hashes would falsify the feed).
+Chains are fork-free for single-context sessions (one writer, one
+transaction — true of the demo and MCP purchase flows); mixed-context
+sessions can fork and verify names the fork point.
