@@ -14,6 +14,7 @@ import math
 from types import SimpleNamespace
 
 import pytest
+from anthropic import APIError
 
 from app.core.config import get_settings
 from app.services.intent_extraction import (
@@ -212,7 +213,12 @@ class TestLiveFixtureQueries:
     @pytest.fixture(scope="class")
     @classmethod
     async def intents(cls) -> dict[str, Intent]:
-        return {q: await extract_intent(q) for q in (QUERY_1, QUERY_2, QUERY_3)}
+        """Live-model probe: provider outages (sunset model, 5xx, network)
+        skip the class; contract failures still surface in the test bodies."""
+        try:
+            return {q: await extract_intent(q) for q in (QUERY_1, QUERY_2, QUERY_3)}
+        except APIError as exc:
+            pytest.skip(f"live LLM unreachable: {type(exc).__name__}: {exc}")
 
     async def test_query_1_laptop_budget_battery_over_gaming(self, intents: dict[str, Intent]) -> None:
         intent = intents[QUERY_1]

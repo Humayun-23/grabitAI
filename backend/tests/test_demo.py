@@ -342,7 +342,7 @@ async def test_demo_checkout_mode_defers_to_widget_then_verifies(
     assert order.status == "awaiting_payment"
     assert await _stock(db_session, winner_variant) == _seeded_stock(winner_variant) - 1  # held
     steps = await _audit_steps(db_session, "demo-checkout")
-    assert steps == PRIMARY_STEPS[:8]  # through razorpay_order_created
+    assert steps == PRIMARY_STEPS[:9]  # through razorpay_order_created
 
     # widget callback: HMAC over order|payment with the real key secret
     payment_id = "pay_widget_test_001"

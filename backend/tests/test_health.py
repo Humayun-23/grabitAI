@@ -27,7 +27,8 @@ def test_static_files_and_console(client: TestClient) -> None:
     resp_index = client.get("/static/index.html")
     assert resp_index.status_code == 200
     assert "AgentCommerce" in resp_index.text
-    assert "NPCI UAP / AP2 Delegated Mandate" in resp_index.text
+    assert "AP2 Mandate" in resp_index.text
+    assert "Ed25519" in resp_index.text
     assert "Schema Inspector" in resp_index.text
 
     resp_audit = client.get("/static/audit.html")
