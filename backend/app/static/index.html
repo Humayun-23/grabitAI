@@ -417,6 +417,11 @@
             <span class="font-mono text-[10px] text-zinc-500">pure math &bull; &Sigma;=1.0</span>
           </div>
 
+          <!-- Counterfactual: cheapest vs intent-aware pick (populated by renderCounterfactual) -->
+          <div id="counterfactual-card" class="hidden mb-3 rounded-md border border-sky-500/25 bg-sky-500/[.05] px-3 py-2.5 text-[11.5px] leading-relaxed">
+            <span data-cf-body></span>
+          </div>
+
           <!-- Live checkout CTA (Razorpay test widget) -->
           <div id="payment-cta" class="hidden mb-3 rounded-md border border-emerald-500/25 bg-emerald-500/[.05] px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
@@ -1102,6 +1107,7 @@
     updateBarScorecard(ev);
     if (ev.step === "optimizer_scored" && ev.detail) {
       state.latestOptimizerDetail = ev.detail;
+      if (state.activeRecommendation) renderCounterfactual();
     }
 
     const meta = stepMeta(ev.step, ev.status);
@@ -1314,12 +1320,65 @@
     }
   }
 
+  // --- Counterfactual card: cheapest-vs-intent in one glance ---
+  // Pure read of state.latestOptimizerDetail (optimizer_scored audit detail)
+  // + state.activeRecommendation. Hidden unless >=2 candidates carry numeric
+  // rupee prices; never invents a comparison.
+  function renderCounterfactual() {
+    const card = $("counterfactual-card");
+    if (!card) return;
+    card.classList.add("hidden");
+    const rec = state.activeRecommendation;
+    const opt = state.latestOptimizerDetail || {};
+    const candidates = opt.candidates_evaluated || opt.candidates || [];
+    if (!rec || !Array.isArray(candidates) || candidates.length < 2) return;
+    const priced = candidates.filter((c) => c && c.raw && typeof c.raw.price === "number");
+    if (priced.length < 2) return;
+    const winner = candidates[0];
+    let cheapest = priced[0];
+    for (const c of priced) {
+      if (c.raw.price < cheapest.raw.price) cheapest = c;
+    }
+    const inr = (n) => `\u20B9${n.toLocaleString("en-IN")}`;
+    const breakdown = rec.score_breakdown || {};
+    const top = Object.entries(breakdown).sort((a, b) => b[1] - a[1]).slice(0, 2);
+    const factors = top.length
+      ? top.map(([f, v]) => `${escapeHtml(f)} +${typeof v === "number" ? v.toFixed(2) : escapeHtml(v)}`).join(", ")
+      : escapeHtml(winner.calculation || "");
+    const winnerName = rec.product ? rec.product.name : winner.product_id;
+    let html;
+    if (cheapest.product_id !== winner.product_id) {
+      html = `<span class="text-sky-300 font-semibold">Cheapest would pick ${escapeHtml(cheapest.product_id)} at ${inr(cheapest.raw.price)}</span>` +
+        `<span class="text-zinc-400"> \u2014 wrong for your intent. Picked <span class="text-white font-medium">${escapeHtml(winnerName)}</span>` +
+        (factors ? ` (${factors})` : "") + `.</span>`;
+    } else {
+      html = `<span class="text-emerald-300 font-semibold">No tradeoff:</span>` +
+        `<span class="text-zinc-400"> ${escapeHtml(winnerName)} at ${inr(cheapest.raw.price)} is both cheapest and best for` +
+        (top.length ? ` ${escapeHtml(top[0][0])}` : " your stated priorities") + `.</span>`;
+    }
+    card.querySelector("[data-cf-body]").innerHTML = html +
+      ` <button data-cf-math class="text-sky-400 hover:text-sky-300 font-medium transition-colors">view arithmetic \u2192</button>`;
+    card.classList.remove("hidden");
+    const link = card.querySelector("[data-cf-math]");
+    if (link) {
+      link.addEventListener("click", () => {
+        if (state.activeRecommendation) {
+          populateMathModal({ recommendation: state.activeRecommendation, intent: null });
+        }
+        const modal = $("modal-math");
+        if (modal) modal.showModal();
+      });
+    }
+  }
+
   function renderRunResults(data) {
     const resultsContainer = $("results-container");
     resultsContainer.classList.remove("hidden");
     resultsContainer.classList.add("flex");
     state.activeRecommendation = data.recommendation;
     state.activeUpsell = data.upsell;
+    state.latestOptimizerDetail = null;
+    $("counterfactual-card").classList.add("hidden");
 
     // 1. Intent strip
     if (data.intent) {
@@ -1334,6 +1393,7 @@
     if (data.recommendation) {
       $("winner-card").classList.remove("hidden");
       populateMathModal(data);
+      renderCounterfactual();
       const prod = data.recommendation.product;
       $("winner-name").textContent = prod.name;
       $("winner-desc").textContent = prod.description || "\u2014";
