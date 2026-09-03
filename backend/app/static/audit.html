@@ -71,12 +71,10 @@
     padding: 7px 16px; border-radius: 6px; cursor: pointer; font-size: 12.5px; transition: background .15s;
   }
   header button#connect:hover { background: #fff; }
-  header a.backlink {
-    color: var(--muted); text-decoration: none; font-size: 12px;
-    padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
-    transition: color .15s, border-color .15s; white-space: nowrap;
-  }
-  header a.backlink:hover { color: var(--text); border-color: #3f3f46; }
+  .nav-links { display: flex; align-items: center; gap: 4px; background: rgba(0,0,0,.35); padding: 3px; border-radius: 8px; border: 1px solid var(--line); }
+  .nav-link { color: var(--muted); text-decoration: none; font-size: 11px; font-weight: 500; padding: 4px 10px; border-radius: 6px; transition: all .15s; white-space: nowrap; }
+  .nav-link:hover { color: var(--text); background: var(--panel); }
+  .nav-link.active { color: #fff; background: rgba(99,102,241,.25); border: 1px solid rgba(99,102,241,.45); font-weight: 600; }
 
   #state {
     margin-left: auto; display: flex; align-items: center; gap: 8px;
@@ -92,6 +90,8 @@
   @keyframes ping { 75%, 100% { transform: scale(2.2); opacity: 0; } }
   #state.reconnecting { color: #fbbf24; }
   #state.reconnecting .dot { background: #fbbf24; }
+  #state.disconnected { color: var(--dim); border-color: var(--line); }
+  #state.disconnected .dot { background: #52525b; }
 
   main { max-width: 860px; margin: 28px auto 64px; padding: 0 22px; }
   #empty { color: var(--dim); text-align: center; margin-top: 96px; font-size: 13px; }
@@ -246,10 +246,16 @@
     <h1>AgentCommerce</h1>
     <span class="version">v1.0-alpha &bull; Track 01</span>
   </div>
+
+  <nav class="nav-links">
+    <a id="nav-cmd-link" class="nav-link" href="/static/index.html">🎮 Command Center</a>
+    <a id="nav-audit-link" class="nav-link active" href="/static/audit.html">📜 Judge Trace</a>
+    <a id="nav-growth-link" class="nav-link" href="/static/merchant.html">📈 Growth Console</a>
+  </nav>
+
   <span class="standard">Standard: <b>NPCI UAP / AP2 Delegated Mandate</b></span>
   <input id="session" placeholder="session_id" spellcheck="false" autocomplete="off">
   <button id="connect">Connect</button>
-  <a class="backlink" href="/static/index.html">Command Center &rarr;</a>
   <div id="state"><span class="dot"></span><span id="state-text">disconnected</span></div>
 </header>
 
@@ -262,13 +268,41 @@
 
 <script>
 (() => {
-  const wsScheme = location.protocol === "https:" ? "wss" : "ws";
   const $ = (id) => document.getElementById(id);
   const input = $("session"), button = $("connect"),
         timeline = $("timeline"), empty = $("empty"), stateEl = $("state");
 
-  let ws = null, retryMs = 1000, wantConnected = false;
+  let activeWs = null;
+  let reconnectTimer = null;
+  let retryMs = 1000;
+  let currentSessionId = "";
   let followTail = true;
+
+  // ---- host / URL resolution ----------------------------------------------
+  function getBackendHost() {
+    if (!location.host || location.protocol === "file:") {
+      return "localhost:8000";
+    }
+    if (location.port && ["3000", "5173", "5500", "8080"].includes(location.port)) {
+      return `${location.hostname}:8000`;
+    }
+    return location.host;
+  }
+
+  function getWsUrl(sid) {
+    const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+    return `${scheme}//${getBackendHost()}/ws/audit/${encodeURIComponent(sid)}`;
+  }
+
+  function getApiUrl(path) {
+    if (!location.host || location.protocol === "file:") {
+      return `http://localhost:8000${path}`;
+    }
+    if (location.port && ["3000", "5173", "5500", "8080"].includes(location.port)) {
+      return `${location.protocol}//${location.hostname}:8000${path}`;
+    }
+    return path;
+  }
 
   // ---- state pill ---------------------------------------------------------
   function setState(mode, text) {
@@ -417,7 +451,7 @@
       e.stopPropagation();
       const sid = input.value.trim();
       try {
-        const res = await fetch(`/api/demo/mandate/${encodeURIComponent(sid)}`);
+        const res = await fetch(getApiUrl(`/api/demo/mandate/${encodeURIComponent(sid)}`));
         const body = await res.json();
         showModal(res.ok ? JSON.stringify(body, null, 2) : null, res.ok ? null : (body.detail || `HTTP ${res.status}`));
       } catch (err) { showModal(null, String(err)); }
@@ -449,18 +483,14 @@
   }
 
   // ---- sequence ordering ----------------------------------------------------
-  // Frames carry a per-session sequence_number. History replays contiguous;
-  // live frames can interleave (own-session vs in-transaction writes), so
-  // buffer and release in sequence order, flushing around gaps (rolled-back
-  // transactions consume a number without persisting an event).
   let lastSeq = 0;
   const pending = new Map();
   let gapTimer = null;
 
   function accept(ev) {
     const seq = ev.sequence_number;
-    if (typeof seq !== "number") { render(ev); return; }  // legacy frame
-    if (seq <= lastSeq) return;                            // duplicate/late
+    if (typeof seq !== "number") { render(ev); return; }
+    if (seq <= lastSeq) return;
     pending.set(seq, ev);
     flushReady();
     scheduleGapFlush();
@@ -492,35 +522,112 @@
   }
 
   // ---- websocket lifecycle -------------------------------------------------
-  function connect() {
-    const sid = input.value.trim();
-    if (!sid) { input.focus(); return; }
-    history.replaceState(null, "", `?session=${encodeURIComponent(sid)}`);
-    if (ws) { wantConnected = false; ws.close(); }
-
-    wantConnected = true;
-    setState("reconnecting", "connecting\u2026");
-    clearTimeline();
-    ws = new WebSocket(`${wsScheme}://${location.host}/ws/audit/${encodeURIComponent(sid)}`);
-
-    ws.onopen = () => { retryMs = 1000; followTail = true; setState("live", sid); };
-    ws.onmessage = (m) => {
-      let ev; try { ev = JSON.parse(m.data); } catch { return; }
-      if (ev.type === "heartbeat") return;   // keepalive, not an event
-      accept(ev);
-    };
-    ws.onclose = () => {
-      setState("reconnecting", "reconnecting\u2026");
-      if (wantConnected) { setTimeout(connect, retryMs); retryMs = Math.min(retryMs * 2, 8000); }
-    };
-    ws.onerror = () => ws.close();
+  function cleanupWebSocket() {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (activeWs) {
+      const ws = activeWs;
+      activeWs = null;
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onerror = null;
+      ws.onclose = null;
+      try { ws.close(); } catch (_) {}
+    }
   }
 
-  button.addEventListener("click", () => { retryMs = 1000; connect(); });
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { retryMs = 1000; connect(); } });
+  function scheduleReconnect() {
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    const delay = retryMs;
+    retryMs = Math.min(retryMs * 1.5, 10000);
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connect(false);
+    }, delay);
+  }
+
+  function updateNavLinks(sid) {
+    if (!sid) return;
+    const cmd = $("nav-cmd-link");
+    if (cmd) cmd.href = `/static/index.html?session=${encodeURIComponent(sid)}`;
+    const audit = $("nav-audit-link");
+    if (audit) audit.href = `/static/audit.html?session=${encodeURIComponent(sid)}`;
+    const growth = $("nav-growth-link");
+    if (growth) growth.href = `/static/merchant.html?session=${encodeURIComponent(sid)}`;
+  }
+
+  function connect(manual = false) {
+    const sid = input.value.trim();
+    if (!sid) { input.focus(); return; }
+
+    if (manual) {
+      retryMs = 1000;
+    }
+
+    if (sid !== currentSessionId) {
+      currentSessionId = sid;
+      clearTimeline();
+      try {
+        history.replaceState(null, "", `?session=${encodeURIComponent(sid)}`);
+      } catch (_) {}
+    }
+
+    updateNavLinks(sid);
+    cleanupWebSocket();
+    setState("reconnecting", "connecting\u2026");
+
+    let socket;
+    try {
+      const url = getWsUrl(sid);
+      socket = new WebSocket(url);
+    } catch (err) {
+      setState("disconnected", "connection failed");
+      scheduleReconnect();
+      return;
+    }
+
+    activeWs = socket;
+
+    socket.onopen = () => {
+      if (activeWs !== socket) return;
+      retryMs = 1000;
+      followTail = true;
+      setState("live", sid);
+    };
+
+    socket.onmessage = (m) => {
+      if (activeWs !== socket) return;
+      let ev;
+      try { ev = JSON.parse(m.data); } catch { return; }
+      if (ev.type === "heartbeat") return;
+      accept(ev);
+    };
+
+    socket.onclose = () => {
+      if (activeWs !== socket) return;
+      activeWs = null;
+      setState("reconnecting", `reconnecting in ${Math.round(retryMs / 1000)}s\u2026`);
+      scheduleReconnect();
+    };
+
+    socket.onerror = () => {
+      if (activeWs !== socket) return;
+      setState("reconnecting", "connection error\u2026");
+    };
+  }
+
+  button.addEventListener("click", () => connect(true));
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") connect(true); });
 
   const preset = new URLSearchParams(location.search).get("session");
-  if (preset) { input.value = preset; connect(); } else { input.focus(); }
+  if (preset) {
+    input.value = preset;
+    connect(true);
+  } else {
+    input.focus();
+  }
 })();
 </script>
 </body>

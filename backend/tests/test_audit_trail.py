@@ -137,7 +137,7 @@ async def test_log_event_publishes_to_session_channel(db_session) -> None:
         event = await audit_trail.log_event(
             "s-live",
             "razorpay_order_created",
-            {"razorpay_order_id": "order_X", "amount_paise": 5299000},
+            {"razorpay_order_id": "order_X", "amount_paise": 529900},
             message="created",
             db=db_session,
         )

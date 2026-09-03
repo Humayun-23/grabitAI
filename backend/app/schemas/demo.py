@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.schemas.transaction import DelegatedPolicy, TransactionResult
-from app.schemas.upsell import UpsellSuggestion
+from app.schemas.upsell import BuyerVerdict, UpsellSuggestion
 from app.services.intent_extraction import Intent
 from app.services.optimizer import ScoredCandidate
 
@@ -42,6 +42,7 @@ class DemoRunResponse(BaseModel):
     considered: int  # products the category search returned
     recommendation: ScoredCandidate | None
     upsell: UpsellSuggestion | None
+    buyer_verdict: BuyerVerdict | None = None
     purchase: TransactionResult | None = None
     payment: dict | None = None  # checkout-verification outcome for the primary
     upsell_purchase: TransactionResult | None = None
@@ -66,6 +67,16 @@ class UpsellExecuteRequest(BaseModel):
 
 class UpsellExecuteResponse(BaseModel):
     purchase: TransactionResult | None = None
+
+
+class TamperDemoRequest(BaseModel):
+    session_id: str = Field(min_length=1)
+    new_ceiling: float = 6000.0
+
+
+class TamperDemoResponse(BaseModel):
+    session_id: str
+    purchase: TransactionResult
 
 
 class MandateAuthority(BaseModel):

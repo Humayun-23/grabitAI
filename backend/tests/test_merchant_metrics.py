@@ -77,11 +77,11 @@ async def test_seed_history_projects_exact_console_numbers(db_session) -> None:
 
     assert m.ai_orders_confirmed == 8
     assert m.ai_orders_failed == 1
-    assert m.ai_revenue_inr == pytest.approx(246986.0)
-    assert m.aov_inr == pytest.approx(30873.25)
+    assert m.ai_revenue_inr == pytest.approx(24695.0)
+    assert m.aov_inr == pytest.approx(3086.88)
     assert m.upsell_offers == 6
     assert m.upsell_accepted == 3
     assert m.attach_rate == 0.5
-    assert m.aov_with_accessory_inr == pytest.approx(50662.33, abs=0.01)
-    assert m.aov_without_inr == pytest.approx(47499.5)
-    assert m.aov_uplift_pct == pytest.approx(6.7, abs=0.1)
+    assert m.aov_with_accessory_inr == pytest.approx(5065.33, abs=0.01)
+    assert m.aov_without_inr == pytest.approx(4749.5)
+    assert m.aov_uplift_pct == pytest.approx(6.6, abs=0.1)

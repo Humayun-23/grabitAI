@@ -23,10 +23,10 @@ from app.models import VariantModel
 from app.models.transaction import AuditEventModel, DelegatedPolicyModel, OrderModel
 from app.scripts.seed import CATALOG
 
-COLLEGE_QUERY = "Find me a laptop for college under ₹60,000. Battery life matters more than gaming."
+COLLEGE_QUERY = "Find me a laptop for college under ₹6,000. Battery life matters more than gaming."
 LLM_PAYLOAD = {
     "category": "laptops",
-    "hard_constraints": {"max_price": 60000},
+    "hard_constraints": {"max_price": 6000},
     "soft_preferences": {"battery_life": 0.6, "price": 0.4},
 }
 WEBHOOK_SECRET = "test-webhook-secret"
@@ -37,6 +37,7 @@ PRIMARY_STEPS = [
     ("candidates_filtered", "ok"),
     ("optimizer_scored", "ok"),
     ("upsell_suggested", "ok"),
+    ("buyer_verdict", "ok"),
     ("mandate_verified", "ok"),
     ("policy_check", "ok"),
     ("inventory_reserved", "ok"),
@@ -57,7 +58,7 @@ UPSELL_STEPS = [
 def _policy(**overrides) -> dict:
     base = {
         "id": "delegation-demo",
-        "max_transaction_amount": 60000.0,
+        "max_transaction_amount": 6000.0,
         "allowed_categories": ["laptops", "accessories"],
         "allowed_merchant_verified_only": True,
         "max_transactions": 3,
@@ -128,8 +129,9 @@ async def test_demo_happy_path_confirms_paid_order(
     assert response.status_code == 200
     data = response.json()
     assert data["intent"]["category"] == "laptop"  # canonical singular via taxonomy
-    assert data["recommendation"] is not None
-    assert data["upsell"] is not None  # offered, but not accepted here
+    assert data["upsell"] is not None  # seller proposes, buyer reviews, human decides
+    assert data["buyer_verdict"] is not None
+    assert data["buyer_verdict"]["worth_it"] is True
     assert data["upsell_purchase"] is None
     assert data["purchase"]["status"] == "confirmed"
     assert data["purchase"]["authorization"]["authorized"] is True
@@ -198,7 +200,7 @@ async def test_mandate_endpoint_projects_recorded_decisions(
     assert mandate["mandate_id"] == "delegation-demo"
     assert mandate["authority"]["verified"] is True
     assert mandate["authority"]["rules"]["merchant_verified_only"] is True
-    assert mandate["authority"]["rules"]["max_transaction_amount_inr"] == 60000.0
+    assert mandate["authority"]["rules"]["max_transaction_amount_inr"] == 6000.0
 
     # intent_hash is sha256 over the canonical JSON of the recorded intent
     recorded = (
@@ -237,7 +239,7 @@ async def test_demo_policy_block_stops_before_money_moves(
         json={
             "message": COLLEGE_QUERY,
             "session_id": "demo-blocked",
-            "policy": _policy(max_transaction_amount=10000.0),
+            "policy": _policy(max_transaction_amount=2000.0),
             "confirm_purchase": True,
             "accept_upsell": False,
         },
@@ -260,7 +262,7 @@ async def test_demo_policy_block_stops_before_money_moves(
     assert delegation is not None and delegation.transactions_used == 0
 
     steps = await _audit_steps(db_session, "demo-blocked")
-    assert steps == PRIMARY_STEPS[:4] + [("policy_check", "blocked")]
+    assert steps == PRIMARY_STEPS[:5] + [("policy_check", "blocked")]
     assert all(step != "razorpay_order_created" for step, _ in steps)
     assert all(step != "inventory_reserved" for step, _ in steps)
 
@@ -285,6 +287,7 @@ async def test_demo_accepted_upsell_runs_own_authorized_transaction(
     assert response.status_code == 200
     data = response.json()
     assert data["upsell"]["product"]["id"] == "AC-TB-SLEEVE"
+    assert data["buyer_verdict"] is not None and data["buyer_verdict"]["worth_it"] is True
     assert data["upsell"]["requires_policy_check"] is True
     assert data["purchase"]["status"] == "confirmed"
     assert data["upsell_purchase"] is not None

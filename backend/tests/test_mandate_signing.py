@@ -30,7 +30,7 @@ VARIANT = "V-LP-TB-01-BASE"  # LP-TB-01 base config: 12 seeded units
 def make_policy(**overrides) -> DelegatedPolicy:
     defaults = dict(
         id="delegation-mandate",
-        max_transaction_amount=60000.0,
+        max_transaction_amount=6000.0,
         allowed_categories=["laptops"],
         allowed_merchant_verified_only=True,
         max_transactions=1,
@@ -43,7 +43,7 @@ def make_action(**overrides) -> ProposedAction:
     defaults = dict(
         variant_id=VARIANT,
         product_id="LP-TB-01",
-        amount=52990.0,
+        amount=5299.0,
         category="laptops",
         merchant_id=MERCHANT,
         merchant_verified=True,
@@ -71,7 +71,7 @@ def test_canonical_bytes_are_deterministic_across_representations() -> None:
             max_transactions=1,
             allowed_merchant_verified_only=True,
             allowed_categories=["laptops"],  # single-element: order irrelevant
-            max_transaction_amount=60000.0,
+            max_transaction_amount=6000.0,
             id="delegation-mandate",
         )
     )
@@ -111,9 +111,9 @@ def test_authorize_rejects_tampered_mandate_before_any_other_rule() -> None:
     """The live-demo moment: an agent bumping its own spend ceiling after the
     fact. Even though the tampered policy would ALSO be expired, the integrity
     failure short-circuits first."""
-    policy = make_policy(max_transaction_amount=2000.0)
+    policy = make_policy(max_transaction_amount=500.0)
     tampered = policy.model_copy(
-        update={"max_transaction_amount": 60000.0, "expires_at": datetime.now(UTC) - timedelta(hours=1)}
+        update={"max_transaction_amount": 6000.0, "expires_at": datetime.now(UTC) - timedelta(hours=1)}
     )
     result = policy_engine.authorize(make_action(), tampered)
     assert result.authorized is False
@@ -221,12 +221,12 @@ async def test_execute_with_tampered_row_blocks_and_audits_mandate_invalid(
 ) -> None:
     """The agent edits its persisted spend ceiling out-of-band after signing;
     the gate re-verifies the row's mandate and refuses."""
-    policy = make_policy(max_transaction_amount=1000.0)
+    policy = make_policy(max_transaction_amount=500.0)
     await insert_policy(db_session, policy)
 
     row = await db_session.get(DelegatedPolicyModel, policy.id)
     assert row is not None
-    row.max_transaction_amount = 60000.0  # tamper WITHOUT re-signing
+    row.max_transaction_amount = 6000.0  # tamper WITHOUT re-signing
     await db_session.flush()
 
     result = await execute(make_action(), policy, session=db_session)

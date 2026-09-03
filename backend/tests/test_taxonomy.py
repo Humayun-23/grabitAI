@@ -117,7 +117,7 @@ def _policy(allowed: list[str]) -> DelegatedPolicy:
     return mandate_signing.self_signed(
         DelegatedPolicy(
             id="p1",
-            max_transaction_amount=60000.0,
+            max_transaction_amount=6000.0,
             allowed_categories=allowed,
             allowed_merchant_verified_only=True,
             max_transactions=3,
@@ -173,7 +173,7 @@ def test_policy_engine_authorizes_singular_allowlist_against_plural_action() -> 
 
 
 def _product(category: str) -> Product:
-    return Product(id="LP-TB-01", merchant_id=MERCHANT, name="Aurora X14", category=category, base_price=52990.0)
+    return Product(id="LP-TB-01", merchant_id=MERCHANT, name="Aurora X14", category=category, base_price=5299.0)
 
 
 async def test_upsell_finds_sleeve_from_singular_and_plural_category(db_session) -> None:

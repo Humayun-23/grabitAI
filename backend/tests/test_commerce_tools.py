@@ -23,15 +23,15 @@ async def test_search_returns_full_category(db_session) -> None:
 
 
 async def test_search_max_price_filters_and_sorts(db_session) -> None:
-    products = await search_products("laptops", 50000, session=db_session)
+    products = await search_products("laptops", 5000, session=db_session)
     prices = [p.base_price for p in products]
     assert prices == sorted(prices)
-    assert all(price <= 50000 for price in prices)
-    assert [p.id for p in products][:2] == ["LP-TB-08", "LP-TB-03"]  # 35499, 38999
+    assert all(price <= 5000 for price in prices)
+    assert [p.id for p in products][:2] == ["LP-TB-08", "LP-TB-03"]  # 3549, 3899
 
 
 async def test_search_empty_result(db_session) -> None:
-    assert await search_products("laptops", 1000, session=db_session) == []
+    assert await search_products("laptops", 100, session=db_session) == []
 
 
 # --- get_product -----------------------------------------------------------
@@ -73,12 +73,12 @@ async def test_check_inventory_unknown_variant(db_session) -> None:
 # --- get_price ---------------------------------------------------------------
 
 async def test_get_price_base_variant(db_session) -> None:
-    assert await get_price("V-LP-TB-01-BASE", session=db_session) == 52990.0
+    assert await get_price("V-LP-TB-01-BASE", session=db_session) == 5299.0
 
 
 async def test_get_price_includes_delta(db_session) -> None:
-    # 52990 base + 4000 upgrade delta
-    assert await get_price("V-LP-TB-01-UP", session=db_session) == 56990.0
+    # 5299 base + 400 upgrade delta
+    assert await get_price("V-LP-TB-01-UP", session=db_session) == 5699.0
 
 
 # --- get_policies ------------------------------------------------------------
@@ -107,7 +107,7 @@ async def test_get_fulfillment_options(db_session) -> None:
     assert fulfillment.product_id == "LP-TB-01"
     methods = {o.method: o for o in fulfillment.options}
     assert set(methods) == {"standard", "express"}
-    assert methods["express"].cost == 499.0 and methods["express"].eta_days == 1
+    assert methods["express"].cost == 49.0 and methods["express"].eta_days == 1
     assert methods["standard"].cost == 0.0
 
 
@@ -115,18 +115,18 @@ async def test_get_fulfillment_options(db_session) -> None:
 
 async def test_calculate_total_by_method_name(db_session) -> None:
     breakdown = await calculate_total("V-LP-TB-01-BASE", "express", session=db_session)
-    assert breakdown == {"subtotal": 52990.0, "fulfillment_cost": 499.0, "total": 53489.0}
+    assert breakdown == {"subtotal": 5299.0, "fulfillment_cost": 49.0, "total": 5348.0}
 
 
 async def test_calculate_total_free_standard(db_session) -> None:
     breakdown = await calculate_total("V-LP-TB-08-BASE", "standard", session=db_session)
-    assert breakdown["total"] == 35499.0 and breakdown["fulfillment_cost"] == 0.0
+    assert breakdown["total"] == 3549.0 and breakdown["fulfillment_cost"] == 0.0
 
 
 async def test_calculate_total_with_option_object(db_session) -> None:
-    option = FulfillmentOption(method="same-day-courier", eta_days=0.5, cost=850)
+    option = FulfillmentOption(method="same-day-courier", eta_days=0.5, cost=85)
     breakdown = await calculate_total("V-LP-TB-08-BASE", option, session=db_session)
-    assert breakdown == {"subtotal": 35499.0, "fulfillment_cost": 850.0, "total": 36349.0}
+    assert breakdown == {"subtotal": 3549.0, "fulfillment_cost": 85.0, "total": 3634.0}
 
 
 async def test_calculate_total_unknown_method(db_session) -> None:
@@ -161,8 +161,8 @@ async def test_routes_serve_seeded_catalog(db_session) -> None:
                 "/api/commerce/calculate-total",
                 json={"variant_id": "V-LP-TB-03-UP", "fulfillment_option": "standard"},
             )
-            # 38999 + 3500 delta, free standard shipping
-            assert resp.status_code == 200 and resp.json()["total"] == 42499.0
+            # 3899 + 350 delta, free standard shipping
+            assert resp.status_code == 200 and resp.json()["total"] == 4249.0
 
             resp = await client.get("/api/commerce/products/GHOST")
             assert resp.status_code == 404

@@ -19,7 +19,7 @@ VARIANT = "V-LP-TB-01-BASE"  # LP-TB-01 base config: 12 seeded units
 def make_policy(**overrides) -> DelegatedPolicy:
     defaults = dict(
         id="delegation-1",
-        max_transaction_amount=60000.0,
+        max_transaction_amount=6000.0,
         allowed_categories=["laptops"],
         allowed_merchant_verified_only=True,
         max_transactions=1,
@@ -32,7 +32,7 @@ def make_action(**overrides) -> ProposedAction:
     defaults = dict(
         variant_id=VARIANT,
         product_id="LP-TB-01",
-        amount=52990.0,
+        amount=5299.0,
         category="laptops",
         merchant_id=MERCHANT,
         merchant_verified=True,
@@ -126,14 +126,14 @@ async def test_execute_over_amount_limit_blocks_and_touches_nothing(
 ) -> None:
     policy = make_policy()
     await insert_policy(db_session, policy)
-    action = make_action(amount=60000.01)
+    action = make_action(amount=6000.01)
 
     result = await execute(action, policy, session=db_session)
     await db_session.flush()
 
     assert result.status == "blocked"
     assert result.authorization.failed_rule == "amount_exceeds_limit"
-    assert "60,000" in result.message  # demo-ready, human-readable
+    assert "6,000" in result.message  # demo-ready, human-readable
     assert await stock_of(db_session, VARIANT) == 12  # untouched
     types = await audit_types(db_session)
     assert "policy_check" in types and "inventory_reserved" not in types

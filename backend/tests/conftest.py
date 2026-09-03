@@ -14,7 +14,7 @@ from app.services import audit_trail, razorpay_client
 
 LLM_PAYLOAD = {
     "category": "laptops",
-    "hard_constraints": {"max_price": 60000},
+    "hard_constraints": {"max_price": 6000},
     "soft_preferences": {"battery_life": 0.6, "price": 0.4},
 }
 
@@ -83,7 +83,13 @@ def captured_payment(monkeypatch: pytest.MonkeyPatch):
 
 @pytest.fixture
 def fake_llm(monkeypatch: pytest.MonkeyPatch):
-    """Canned AsyncAnthropic stand-in so the REAL extract_intent runs."""
+    """Canned AsyncAnthropic stand-in so the REAL extract_intent runs.
+
+    Also pins the seller/buyer negotiation to its deterministic path: the
+    demo-script tests assert exact audit sequences, and live LLM picks would
+    make them flaky. LLM negotiation paths are covered by dedicated unit
+    tests with explicit stub clients.
+    """
 
     class FakeMessages:
         async def create(self, **kwargs):
@@ -93,6 +99,7 @@ def fake_llm(monkeypatch: pytest.MonkeyPatch):
         "app.services.intent_extraction._get_client",
         lambda: SimpleNamespace(messages=FakeMessages()),
     )
+    monkeypatch.setattr("app.api.demo.resolve_llm_client", lambda: None)
 
 
 @pytest.fixture

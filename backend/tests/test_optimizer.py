@@ -48,8 +48,8 @@ def _merchant(mid: str, reliability: float) -> Merchant:
 
 
 async def test_section_9_battery_priority_laptop_b_beats_laptop_a(db_session) -> None:
-    laptop_a = _product("LP-A", price=52000, merchant="m-fast", battery=7.0)
-    laptop_b = _product("LP-B", price=57000, merchant="m-solid", battery=11.0)
+    laptop_a = _product("LP-A", price=5200, merchant="m-fast", battery=7.0)
+    laptop_b = _product("LP-B", price=5700, merchant="m-solid", battery=11.0)
     merchants = {"m-fast": _merchant("m-fast", 0.6), "m-solid": _merchant("m-solid", 0.6)}
     intent = Intent(
         raw_message="battery matters more than gaming",
@@ -87,9 +87,9 @@ def pytest_approx(value: float):
 
 
 async def test_breakdown_exact_and_ranking_three_candidates(db_session) -> None:
-    p1 = _product("P1", price=50000, merchant="m1", battery=18.0)
-    p2 = _product("P2", price=40000, merchant="m2", battery=10.0)
-    p3 = _product("P3", price=60000, merchant="m1", battery=14.0)
+    p1 = _product("P1", price=5000, merchant="m1", battery=18.0)
+    p2 = _product("P2", price=4000, merchant="m2", battery=10.0)
+    p3 = _product("P3", price=6000, merchant="m1", battery=14.0)
     merchants = {"m1": _merchant("m1", 0.9), "m2": _merchant("m2", 0.5)}
     intent = Intent(
         raw_message="x",
@@ -113,8 +113,8 @@ async def test_breakdown_exact_and_ranking_three_candidates(db_session) -> None:
 
 async def test_scoring_is_deterministic_across_calls(db_session) -> None:
     products = [
-        _product("D1", price=50000, merchant="m1", battery=18.0),
-        _product("D2", price=40000, merchant="m2", battery=10.0),
+        _product("D1", price=5000, merchant="m1", battery=18.0),
+        _product("D2", price=4000, merchant="m2", battery=10.0),
     ]
     merchants = {"m1": _merchant("m1", 0.9), "m2": _merchant("m2", 0.5)}
     intent = Intent(raw_message="x", soft_preferences={"battery_life": 0.6, "price": 0.4})
@@ -129,11 +129,11 @@ async def test_scoring_is_deterministic_across_calls(db_session) -> None:
 
 
 async def test_filter_drops_budget_category_and_stock_violations(db_session) -> None:
-    keep = _product("LP-KEEP", price=35499, battery=12.0)
-    over_budget = _product("LP-RICH", price=70000, battery=20.0)
-    wrong_category = _product("LP-PHONE", category="phones", price=20000, battery=9.0)
-    out_of_stock = _product("LP-GHOST", price=45000, battery=11.0)
-    intent = Intent(category="laptop", hard_constraints={"max_price": 60000}, raw_message="q")
+    keep = _product("LP-KEEP", price=3549, battery=12.0)
+    over_budget = _product("LP-RICH", price=7000, battery=20.0)
+    wrong_category = _product("LP-PHONE", category="phones", price=2000, battery=9.0)
+    out_of_stock = _product("LP-GHOST", price=4500, battery=11.0)
+    intent = Intent(category="laptop", hard_constraints={"max_price": 6000}, raw_message="q")
 
     ranked = await score_candidates(
         [keep, over_budget, wrong_category, out_of_stock],
@@ -173,8 +173,8 @@ async def test_unsupported_and_policy_only_weights_stay_stable(db_session) -> No
     assert all(s.score == 0.0 and s.score_breakdown == {"return_policy": 0.0} for s in ranked)
 
 async def test_gaming_preference_ranks_higher_benchmark_first(db_session) -> None:
-    weak_gpu = _product("G1", price=50000, battery=18.0, gaming=1800)
-    strong_gpu = _product("G2", price=52000, battery=4.0, gaming=5800)
+    weak_gpu = _product("G1", price=5000, battery=18.0, gaming=1800)
+    strong_gpu = _product("G2", price=5200, battery=4.0, gaming=5800)
     intent = Intent(raw_message="gamer", soft_preferences={"gaming_performance": 1.0})
 
     ranked = await score_candidates([weak_gpu, strong_gpu], intent)

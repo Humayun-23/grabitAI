@@ -20,3 +20,21 @@ class UpsellSuggestion(BaseModel):
     reason: str
     price: float = Field(ge=0)
     requires_policy_check: bool = True
+    reason_source: str = "template"
+
+
+class BuyerVerdict(BaseModel):
+    """The buyer agent's independent review of the seller's offer.
+
+    Advisory only — it never authorizes money. `worth_it` is pure arithmetic
+    over the buyer intent (budget headroom), the delegated cap, and the
+    price ratio; `rationale` is the human-facing sentence. The human decides
+    via `accept_upsell`; the gate still re-checks everything on execution.
+    """
+
+    worth_it: bool
+    rationale: str
+    price_ratio: float = Field(ge=0)
+    within_budget: bool = True
+    within_cap: bool = True
+    source: str = "deterministic"

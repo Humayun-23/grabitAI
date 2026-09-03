@@ -6,6 +6,7 @@ events are replayed from Postgres first so a mid-demo refresh still shows the
 full trace. Heartbeats keep idle connections honest.
 """
 
+import asyncio
 import json
 import logging
 
@@ -54,8 +55,10 @@ async def audit_stream(websocket: WebSocket, session_id: str) -> None:
             await websocket.send_json(frame)
             if seq is not None:
                 last_sent = max(last_sent, seq)
-    except (WebSocketDisconnect, RuntimeError):
+    except (WebSocketDisconnect, RuntimeError, asyncio.CancelledError):
         pass
+    except Exception as exc:
+        logger.warning("audit stream error for %s: %s", session_id, exc)
     finally:
         if pubsub is not None:
             await pubsub.unsubscribe()

@@ -17,6 +17,7 @@ import hmac
 import json
 import logging
 from base64 import b64decode, b64encode
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -31,13 +32,15 @@ from app.schemas.demo import (
     MandateAuthority,
     MandateSettlement,
     MandateView,
+    TamperDemoRequest,
+    TamperDemoResponse,
     UpsellExecuteRequest,
     UpsellExecuteResponse,
 )
 from app.schemas.transaction import DelegatedPolicy, ProposedAction
 from app.services import audit_trail, commerce_tools, mandate_signing, optimizer, transaction_controller
 from app.services.intent_extraction import IntentExtractionError, extract_intent
-from app.services.upsell import suggest_upsell
+from app.services.upsell import resolve_llm_client, review_upsell, suggest_upsell
 
 logger = logging.getLogger("grabitai.demo")
 
@@ -133,9 +136,30 @@ async def run_demo(request: DemoRunRequest, session: AsyncSession = Depends(get_
         )
     winner = scored[0]
 
-    # 4. upsell offer (display-only; joins the order only on acceptance)
+    # 4. three-party upsell: seller LLM proposes (offer-only), buyer LLM reviews
+    # (advisory), human decides (accept_upsell). No key/package -> deterministic
+    # fallback inside both agents; the accepted offer still runs the full gate.
+    variant = await commerce_tools.get_first_variant(winner.product.id, session=session)
+    primary_price = await commerce_tools.get_price(variant.id, session=session)
+    negotiation_client = resolve_llm_client()
+    use_negotiation_llm = negotiation_client is not None
     upsell = await suggest_upsell(
-        winner.product, winner.product.merchant_id, session=session, session_id=sid
+        winner.product,
+        winner.product.merchant_id,
+        session=session,
+        session_id=sid,
+        intent=intent,
+        primary_price=primary_price,
+        llm_client=negotiation_client,
+        use_llm=use_negotiation_llm,
+    )
+    buyer_verdict = (
+        await review_upsell(
+            upsell, primary_price=primary_price, intent=intent, policy=policy, session_id=sid, db=session,
+            llm_client=negotiation_client, use_llm=use_negotiation_llm,
+        )
+        if upsell is not None
+        else None
     )
     response = DemoRunResponse(
         session_id=sid,
@@ -143,6 +167,7 @@ async def run_demo(request: DemoRunRequest, session: AsyncSession = Depends(get_
         considered=len(products),
         recommendation=winner,
         upsell=upsell,
+        buyer_verdict=buyer_verdict,
     )
 
     # 5. the gated purchase: authorize -> reserve -> Razorpay order
@@ -247,6 +272,70 @@ async def execute_upsell(
     result = await transaction_controller.execute(action, policy, session=session, session_id=request.session_id)
     await session.commit()
     return UpsellExecuteResponse(purchase=result)
+
+
+@router.post("/tamper", response_model=TamperDemoResponse)
+async def execute_tamper(
+    request: TamperDemoRequest, session: AsyncSession = Depends(get_db)
+) -> TamperDemoResponse:
+    """Live-demo scenario 4: an autonomous agent bumping its own spend ceiling
+    in the database. A valid Ed25519-signed delegated mandate is created with
+    ceiling INR 500. The stored limit is then modified to request.new_ceiling
+    (INR 6,000) WITHOUT re-signing (the agent lacks the user's private key).
+    
+    The transaction controller verifies the mandate signature before the policy
+    gate, detects tampering, logs `mandate_invalid`, and blocks the order."""
+    sid = request.session_id
+    policy_id = f"tamper-{sid}"
+
+    # 1. User signs mandate with max INR 500
+    base_policy = DelegatedPolicy(
+        id=policy_id,
+        max_transaction_amount=500.0,
+        allowed_categories=["laptops", "accessories"],
+        allowed_merchant_verified_only=True,
+        max_transactions=3,
+        expires_at=datetime.now(UTC) + timedelta(hours=24),
+    )
+    signed_policy = mandate_signing.self_signed(base_policy)
+
+    # 2. Agent tampers with spend ceiling without re-signing
+    tampered_policy = signed_policy.model_copy(update={"max_transaction_amount": request.new_ceiling})
+
+    await session.merge(
+        DelegatedPolicyModel(
+            id=tampered_policy.id,
+            max_transaction_amount=tampered_policy.max_transaction_amount,
+            allowed_categories=tampered_policy.allowed_categories,
+            allowed_merchant_verified_only=tampered_policy.allowed_merchant_verified_only,
+            max_transactions=tampered_policy.max_transactions,
+            transactions_used=0,
+            expires_at=tampered_policy.expires_at,
+            public_key=b64decode(tampered_policy.public_key) if tampered_policy.public_key else None,
+            signature=b64decode(tampered_policy.signature) if tampered_policy.signature else None,
+        )
+    )
+    await session.commit()
+
+    # 3. Agent proposes buying a laptop matching intent
+    products = await commerce_tools.search_products(category="laptops", session=session)
+    if not products:
+        raise HTTPException(status_code=404, detail="No products found in laptops category")
+    product = products[0]
+    variant = await commerce_tools.get_first_variant(product.id, session=session)
+    action = ProposedAction(
+        variant_id=variant.id,
+        product_id=product.id,
+        amount=await commerce_tools.get_price(variant.id, session=session),
+        category=product.category,
+        merchant_id=product.merchant_id,
+        merchant_verified=True,
+    )
+
+    # 4. Gated execution: mandate verification catches the signature mismatch
+    result = await transaction_controller.execute(action, tampered_policy, session=session, session_id=sid)
+    await session.commit()
+    return TamperDemoResponse(session_id=sid, purchase=result)
 
 
 @router.get("/mandate/{session_id}", response_model=MandateView)

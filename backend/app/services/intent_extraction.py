@@ -33,7 +33,7 @@ Field rules:
   "phone", ...). Use "" if no category is stated or clearly implied.
 - "hard_constraints": absolute pass/fail requirements that filter candidates
   out. Budget phrasing maps to "max_price" as a number
-  ("under ₹60,000" -> {"max_price": 60000}). Empty object if none.
+  ("under ₹6,000" -> {"max_price": 6000}). Empty object if none.
 - "soft_preferences": what matters for RANKING, name -> relative weight
   (0..1). Prefer these names: price, battery_life, gaming_performance,
   camera_quality, return_policy, merchant_reliability, delivery_speed,

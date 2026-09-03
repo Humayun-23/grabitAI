@@ -49,8 +49,8 @@ def _intent(**weights: float) -> Intent:
 async def test_identical_specs_tie_and_merchant_factors_decide(db_session) -> None:
     """Same hardware -> spec features normalize to 0.0 for both; the winner is
     decided purely by the merchant comparison factors supplied by the caller."""
-    apex = _laptop("LP-APX-01", "m-apex", 56000.0)
-    qd = _laptop("LP-QD-01", "m-quickdeals", 53500.0)
+    apex = _laptop("LP-APX-01", "m-apex", 5600.0)
+    qd = _laptop("LP-QD-01", "m-quickdeals", 5350.0)
 
     ranked = await score_candidates(
         [apex, qd],
@@ -66,8 +66,8 @@ async def test_identical_specs_tie_and_merchant_factors_decide(db_session) -> No
 
 
 async def test_price_heavy_intent_prefers_the_cheaper_merchant(db_session) -> None:
-    apex = _laptop("LP-APX-01", "m-apex", 56000.0)
-    qd = _laptop("LP-QD-01", "m-quickdeals", 53500.0)
+    apex = _laptop("LP-APX-01", "m-apex", 5600.0)
+    qd = _laptop("LP-QD-01", "m-quickdeals", 5350.0)
 
     ranked = await score_candidates(
         [apex, qd],
@@ -76,13 +76,13 @@ async def test_price_heavy_intent_prefers_the_cheaper_merchant(db_session) -> No
         policies={"LP-APX-01": APEX_POLICY, "LP-QD-01": QD_POLICY},
     )
 
-    assert ranked[0].product.id == "LP-QD-01"  # ₹53,500 beats ₹56,000
+    assert ranked[0].product.id == "LP-QD-01"  # ₹5,350 beats ₹5,600
     assert ranked[0].score > ranked[1].score
 
 
 async def test_return_policy_feature_weights_and_scores(db_session) -> None:
-    apex = _laptop("LP-APX-01", "m-apex", 56000.0)
-    qd = _laptop("LP-QD-01", "m-quickdeals", 53500.0)
+    apex = _laptop("LP-APX-01", "m-apex", 5600.0)
+    qd = _laptop("LP-QD-01", "m-quickdeals", 5350.0)
     policies = {"LP-APX-01": APEX_POLICY, "LP-QD-01": QD_POLICY}
 
     assert feature_weights(_intent(return_policy=1.0)) == {"return_policy": 1.0}
@@ -100,8 +100,8 @@ async def test_without_policy_map_the_factor_never_manufactures_a_winner(db_sess
     """No policies supplied -> every return_policy raw is missing -> 0.0 for
     everyone; the feature cannot manufacture a winner, so the documented
     id-ascending tiebreak decides."""
-    apex = _laptop("LP-APX-01", "m-apex", 56000.0)
-    qd = _laptop("LP-QD-01", "m-quickdeals", 53500.0)
+    apex = _laptop("LP-APX-01", "m-apex", 5600.0)
+    qd = _laptop("LP-QD-01", "m-quickdeals", 5350.0)
 
     ranked = await score_candidates([apex, qd], _intent(return_policy=1.0))
 
@@ -118,8 +118,8 @@ async def test_optimizer_scored_audit_details_merchant_factors(db_session) -> No
 
     from app.models.transaction import AuditEventModel
 
-    apex = _laptop("LP-APX-01", "m-apex", 56000.0)
-    qd = _laptop("LP-QD-01", "m-quickdeals", 53500.0)
+    apex = _laptop("LP-APX-01", "m-apex", 5600.0)
+    qd = _laptop("LP-QD-01", "m-quickdeals", 5350.0)
 
     await score_candidates(
         [apex, qd],
@@ -155,7 +155,7 @@ async def test_seed_exposes_both_merchants_selling_laptop_b(db_session) -> None:
     apex = [p for p in laptops if p.id == "LP-APX-01"]
     qd = [p for p in laptops if p.id == "LP-QD-01"]
     assert apex and qd
-    assert apex[0].base_price == 56000.0 and qd[0].base_price == 53500.0
+    assert apex[0].base_price == 5600.0 and qd[0].base_price == 5350.0
 
     apex_policy = await commerce_tools.get_policies("LP-APX-01", session=db_session)
     qd_policy = await commerce_tools.get_policies("LP-QD-01", session=db_session)
@@ -169,14 +169,14 @@ async def test_policy_gate_accepts_both_verified_merchants(db_session) -> None:
     policy = mandate_signing.self_signed(
         DelegatedPolicy(
             id="delegation-federation",
-            max_transaction_amount=60000.0,
+            max_transaction_amount=6000.0,
             allowed_categories=["laptop"],
             allowed_merchant_verified_only=True,
             max_transactions=3,
             expires_at=datetime.now(UTC) + timedelta(hours=1),
         )
     )
-    for merchant_id, price in (("m-apex", 56000.0), ("m-quickdeals", 53500.0)):
+    for merchant_id, price in (("m-apex", 5600.0), ("m-quickdeals", 5350.0)):
         action = ProposedAction(
             variant_id="v",
             product_id="p",

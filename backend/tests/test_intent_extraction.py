@@ -23,7 +23,7 @@ from app.services.intent_extraction import (
     intent_from_llm_payload,
 )
 
-QUERY_1 = "Find me a laptop for college under ₹60,000. Battery life matters more than gaming."
+QUERY_1 = "Find me a laptop for college under ₹6,000. Battery life matters more than gaming."
 QUERY_2 = "I want the cheapest phone."
 QUERY_3 = "I don't want any hassle, easy returns are important"
 
@@ -63,13 +63,13 @@ async def test_plain_json_payload_parses() -> None:
     client = _fake_client(
         {
             "category": "laptop",
-            "hard_constraints": {"max_price": 60000},
+            "hard_constraints": {"max_price": 6000},
             "soft_preferences": {"battery_life": 3, "gaming_performance": 1},
         }
     )
     intent = await extract_intent(QUERY_1, client=client)
     assert intent.category == "laptop"
-    assert intent.hard_constraints == {"max_price": 60000}
+    assert intent.hard_constraints == {"max_price": 6000}
     assert intent.soft_preferences == {"battery_life": 0.75, "gaming_performance": 0.25}
     assert intent.raw_message == QUERY_1
 
@@ -131,7 +131,7 @@ async def test_live_call_requires_api_key(monkeypatch: pytest.MonkeyPatch) -> No
 MOCKED_LLM_PAYLOADS: dict[str, dict] = {
     QUERY_1: {
         "category": "laptops",
-        "hard_constraints": {"max_price": 60000},
+        "hard_constraints": {"max_price": 6000},
         "soft_preferences": {
             "battery_life": 0.45,
             "price": 0.3,
@@ -180,7 +180,7 @@ class TestMockedScriptedQueries:
     async def test_query_1_laptop_budget_battery_over_gaming(self, intents: dict[str, Intent]) -> None:
         intent = intents[QUERY_1]
         assert "laptop" in intent.category
-        assert intent.hard_constraints.get("max_price") == 60000
+        assert intent.hard_constraints.get("max_price") == 6000
         battery = weight_of(intent, "batter")
         gaming = weight_of(intent, "gaming")
         assert battery > gaming, f"weights={intent.soft_preferences}"
@@ -217,7 +217,7 @@ class TestLiveFixtureQueries:
     async def test_query_1_laptop_budget_battery_over_gaming(self, intents: dict[str, Intent]) -> None:
         intent = intents[QUERY_1]
         assert "laptop" in intent.category
-        assert intent.hard_constraints.get("max_price") == 60000
+        assert intent.hard_constraints.get("max_price") == 6000
         battery = weight_of(intent, "batter")
         gaming = weight_of(intent, "gaming")
         assert battery > gaming, f"weights={intent.soft_preferences}"

@@ -4,7 +4,7 @@ Run: .venv/bin/python -m app.scripts.seed   (from backend/)
 
 Variety is intentional — it is what makes intent-based selection meaningful:
 - high-battery/low-gaming vs low-battery/high-gaming
-- ₹35,000–₹65,000 price spread
+- ₹3,500–₹6,500 price spread
 - excellent / average / poor return policies
 - two out-of-stock variants with restock ETAs
 
@@ -100,7 +100,7 @@ POOR_POLICY = {"return_window_days": 7, "refund_type": "none", "cancellation_all
 
 STANDARD_EXPRESS = [
     {"method": "standard", "eta_days": 4, "cost": 0},
-    {"method": "express", "eta_days": 1, "cost": 499},
+    {"method": "express", "eta_days": 1, "cost": 49},
 ]
 STANDARD_ONLY = [{"method": "standard", "eta_days": 5, "cost": 0}]
 
@@ -115,7 +115,7 @@ CROSS_MERCHANT_LAPTOPS: list[dict[str, Any]] = [
         "merchant_id": "m-apex",
         "name": "Apex Book B 14",
         "description": "Apex Tech Store's Laptop B: 1-day express delivery, 30-day full-refund returns.",
-        "base_price": 56000,
+        "base_price": 5600,
         "electronics": {"ram_gb": 16, "storage_gb": 512, "battery_hours": 12.0, "gaming_benchmark_score": 2600},
         "policy": {"return_window_days": 30, "refund_type": "full", "cancellation_allowed": True},
         "fulfillment": [{"method": "express", "eta_days": 1, "cost": 0}],
@@ -126,7 +126,7 @@ CROSS_MERCHANT_LAPTOPS: list[dict[str, Any]] = [
         "merchant_id": "m-quickdeals",
         "name": "QuickDeals Book B 14",
         "description": "QuickDeals Electronics' Laptop B: lowest price, 5-day delivery, all sales final.",
-        "base_price": 53500,
+        "base_price": 5350,
         "electronics": {"ram_gb": 16, "storage_gb": 512, "battery_hours": 12.0, "gaming_benchmark_score": 2600},
         "policy": {"return_window_days": 0, "refund_type": "none", "cancellation_allowed": False},
         "fulfillment": [{"method": "standard", "eta_days": 5, "cost": 0}],
@@ -136,7 +136,7 @@ CROSS_MERCHANT_LAPTOPS: list[dict[str, Any]] = [
         "id": "LP-TB-B14",
         "name": "TechBazaar Book B 14",
         "description": "TechBazaar's Laptop B: balanced terms — 15-day partial-refund returns, 1-4 day delivery.",
-        "base_price": 54800,
+        "base_price": 5480,
         "electronics": {"ram_gb": 16, "storage_gb": 512, "battery_hours": 12.0, "gaming_benchmark_score": 2600},
         "policy": AVERAGE_POLICY,
         "fulfillment": STANDARD_EXPRESS,
@@ -149,20 +149,20 @@ CATALOG: list[dict[str, Any]] = [
         "id": "LP-TB-01",
         "name": "BatteryMax Pro 14",
         "description": "Ultraportable tuned for 18-hour battery life; integrated graphics only.",
-        "base_price": 52990,
+        "base_price": 5299,
         "electronics": {"ram_gb": 16, "storage_gb": 512, "battery_hours": 18.0, "gaming_benchmark_score": 1800},
         "policy": EXCELLENT_POLICY,
         "fulfillment": STANDARD_EXPRESS,
         "variants": [
             {"id": "V-LP-TB-01-BASE", "config": "16GB/512GB", "stock_qty": 12},
-            {"id": "V-LP-TB-01-UP", "config": "32GB/1TB", "price_delta": 4000, "stock_qty": 4},
+            {"id": "V-LP-TB-01-UP", "config": "32GB/1TB", "price_delta": 400, "stock_qty": 4},
         ],
     },
     {
         "id": "LP-TB-02",
         "name": "GameBeast 15",
         "description": "High-refresh gaming machine; heavy chassis, short battery runtime.",
-        "base_price": 64990,
+        "base_price": 6499,
         "electronics": {"ram_gb": 16, "storage_gb": 1024, "battery_hours": 4.0, "gaming_benchmark_score": 5800},
         "policy": POOR_POLICY,
         "fulfillment": STANDARD_EXPRESS,
@@ -172,20 +172,20 @@ CATALOG: list[dict[str, Any]] = [
         "id": "LP-TB-03",
         "name": "OfficeLite 13",
         "description": "Budget office ultrabook with all-day endurance.",
-        "base_price": 38999,
+        "base_price": 3899,
         "electronics": {"ram_gb": 8, "storage_gb": 256, "battery_hours": 16.0, "gaming_benchmark_score": 1200},
         "policy": AVERAGE_POLICY,
         "fulfillment": STANDARD_ONLY,
         "variants": [
             {"id": "V-LP-TB-03-BASE", "config": "8GB/256GB", "stock_qty": 20},
-            {"id": "V-LP-TB-03-UP", "config": "16GB/512GB", "price_delta": 3500, "stock_qty": 8},
+            {"id": "V-LP-TB-03-UP", "config": "16GB/512GB", "price_delta": 350, "stock_qty": 8},
         ],
     },
     {
         "id": "LP-TB-04",
         "name": "CreatorBook 16",
         "description": "Content-creation powerhouse; strong GPU, modest battery.",
-        "base_price": 61500,
+        "base_price": 6150,
         "electronics": {"ram_gb": 32, "storage_gb": 1024, "battery_hours": 6.0, "gaming_benchmark_score": 5200},
         "policy": {"return_window_days": 10, "refund_type": "partial", "cancellation_allowed": False},
         "fulfillment": STANDARD_EXPRESS,
@@ -195,7 +195,7 @@ CATALOG: list[dict[str, Any]] = [
         "id": "LP-TB-05",
         "name": "StudyAir 14",
         "description": "Student favourite: light, cool-running, exceptional battery.",
-        "base_price": 44500,
+        "base_price": 4450,
         "electronics": {"ram_gb": 16, "storage_gb": 512, "battery_hours": 17.0, "gaming_benchmark_score": 1500},
         "policy": EXCELLENT_POLICY,
         "fulfillment": STANDARD_EXPRESS,
@@ -205,7 +205,7 @@ CATALOG: list[dict[str, Any]] = [
         "id": "LP-TB-06",
         "name": "TitanX Gaming 17",
         "description": "Desktop-replacement gaming rig; negligible battery runtime.",
-        "base_price": 59990,
+        "base_price": 5999,
         "electronics": {"ram_gb": 32, "storage_gb": 2048, "battery_hours": 3.5, "gaming_benchmark_score": 6100},
         "policy": POOR_POLICY,
         "fulfillment": STANDARD_ONLY,
@@ -215,7 +215,7 @@ CATALOG: list[dict[str, Any]] = [
         "id": "LP-TB-07",
         "name": "UltraBook Flex 14",
         "description": "Convertible ultrabook balancing portability and everyday performance.",
-        "base_price": 47250,
+        "base_price": 4725,
         "electronics": {"ram_gb": 16, "storage_gb": 512, "battery_hours": 14.0, "gaming_benchmark_score": 2200},
         "policy": AVERAGE_POLICY,
         "fulfillment": STANDARD_EXPRESS,
@@ -225,7 +225,7 @@ CATALOG: list[dict[str, Any]] = [
         "id": "LP-TB-08",
         "name": "BudgetBasic 15",
         "description": "Cheapest usable laptop in the catalog; no-frills policy.",
-        "base_price": 35499,
+        "base_price": 3549,
         "electronics": {"ram_gb": 8, "storage_gb": 256, "battery_hours": 12.0, "gaming_benchmark_score": 900},
         "policy": {"return_window_days": 7, "refund_type": "partial", "cancellation_allowed": False},
         "fulfillment": STANDARD_ONLY,
@@ -235,7 +235,7 @@ CATALOG: list[dict[str, Any]] = [
         "id": "LP-TB-09",
         "name": "PowerGamer Pro 16",
         "description": "Esports-grade performance with a fair return window.",
-        "base_price": 63200,
+        "base_price": 6320,
         "electronics": {"ram_gb": 16, "storage_gb": 1024, "battery_hours": 5.0, "gaming_benchmark_score": 5500},
         "policy": {"return_window_days": 15, "refund_type": "full", "cancellation_allowed": True},
         "fulfillment": STANDARD_EXPRESS,
@@ -245,13 +245,13 @@ CATALOG: list[dict[str, Any]] = [
         "id": "LP-TB-10",
         "name": "AllRounder 15",
         "description": "Balanced mainstream laptop for study, work, and light gaming.",
-        "base_price": 49800,
+        "base_price": 4980,
         "electronics": {"ram_gb": 16, "storage_gb": 512, "battery_hours": 11.0, "gaming_benchmark_score": 3000},
         "policy": {"return_window_days": 20, "refund_type": "full", "cancellation_allowed": True},
         "fulfillment": STANDARD_EXPRESS,
         "variants": [
             {"id": "V-LP-TB-10-BASE", "config": "16GB/512GB", "stock_qty": 11},
-            {"id": "V-LP-TB-10-UP", "config": "24GB/1TB", "price_delta": 2500, "stock_qty": 5},
+            {"id": "V-LP-TB-10-UP", "config": "24GB/1TB", "price_delta": 250, "stock_qty": 5},
         ],
     },
 ]
@@ -267,7 +267,7 @@ ACCESSORIES: list[dict[str, Any]] = [
         "description": "Padded neoprene sleeve sized for 13-14 inch laptops.",
         "category": "accessories",
         "accessory_for_categories": ["laptops"],
-        "base_price": 1299,
+        "base_price": 129,
         "policy": EXCELLENT_POLICY,
         "fulfillment": STANDARD_ONLY,
         "variants": [{"id": "V-AC-TB-SLEEVE", "config": "14-inch", "stock_qty": 40}],
@@ -278,7 +278,7 @@ ACCESSORIES: list[dict[str, Any]] = [
         "description": "Silent-click 2.4GHz wireless mouse with USB receiver.",
         "category": "accessories",
         "accessory_for_categories": ["laptops"],
-        "base_price": 1499,
+        "base_price": 149,
         "policy": AVERAGE_POLICY,
         "fulfillment": STANDARD_ONLY,
         "variants": [{"id": "V-AC-TB-MOUSE", "config": "graphite", "stock_qty": 25}],
@@ -289,7 +289,7 @@ ACCESSORIES: list[dict[str, Any]] = [
         "description": "Adjustable aluminium stand; improves ergonomics and cooling.",
         "category": "accessories",
         "accessory_for_categories": ["laptops"],
-        "base_price": 1899,
+        "base_price": 189,
         "policy": AVERAGE_POLICY,
         "fulfillment": STANDARD_ONLY,
         "variants": [{"id": "V-AC-TB-STAND", "config": "silver", "stock_qty": 18}],
@@ -342,31 +342,31 @@ HISTORY: list[dict[str, Any]] = [
     {
         "session": "seed-hist-1",
         "orders": [
-            {"product_id": "LP-TB-05", "variant_id": "V-LP-TB-05-BASE", "amount": 44500, "status": "confirmed"},
-            {"product_id": "AC-TB-SLEEVE", "variant_id": "V-AC-TB-SLEEVE", "amount": 1299, "status": "confirmed"},
+            {"product_id": "LP-TB-05", "variant_id": "V-LP-TB-05-BASE", "amount": 4450, "status": "confirmed"},
+            {"product_id": "AC-TB-SLEEVE", "variant_id": "V-AC-TB-SLEEVE", "amount": 129, "status": "confirmed"},
         ],
     },
     {
         "session": "seed-hist-2",
         "orders": [
-            {"product_id": "LP-TB-01", "variant_id": "V-LP-TB-01-BASE", "amount": 52990, "status": "confirmed"},
-            {"product_id": "AC-TB-MOUSE", "variant_id": "V-AC-TB-MOUSE", "amount": 1499, "status": "confirmed"},
+            {"product_id": "LP-TB-01", "variant_id": "V-LP-TB-01-BASE", "amount": 5299, "status": "confirmed"},
+            {"product_id": "AC-TB-MOUSE", "variant_id": "V-AC-TB-MOUSE", "amount": 149, "status": "confirmed"},
         ],
     },
     {
         "session": "seed-hist-3",
         "orders": [
-            {"product_id": "LP-TB-10", "variant_id": "V-LP-TB-10-BASE", "amount": 49800, "status": "confirmed"},
-            {"product_id": "AC-TB-STAND", "variant_id": "V-AC-TB-STAND", "amount": 1899, "status": "confirmed"},
+            {"product_id": "LP-TB-10", "variant_id": "V-LP-TB-10-BASE", "amount": 4980, "status": "confirmed"},
+            {"product_id": "AC-TB-STAND", "variant_id": "V-AC-TB-STAND", "amount": 189, "status": "confirmed"},
         ],
     },
     {
         "session": "seed-hist-4",
-        "orders": [{"product_id": "LP-APX-01", "variant_id": "V-LP-APX-01", "amount": 56000, "status": "confirmed"}],
+        "orders": [{"product_id": "LP-APX-01", "variant_id": "V-LP-APX-01", "amount": 5600, "status": "confirmed"}],
     },
     {
         "session": "seed-hist-5",
-        "orders": [{"product_id": "LP-TB-03", "variant_id": "V-LP-TB-03-BASE", "amount": 38999, "status": "confirmed"}],
+        "orders": [{"product_id": "LP-TB-03", "variant_id": "V-LP-TB-03-BASE", "amount": 3899, "status": "confirmed"}],
     },
     {
         "session": "seed-hist-6",
@@ -374,7 +374,7 @@ HISTORY: list[dict[str, Any]] = [
             {
                 "product_id": "LP-TB-02",
                 "variant_id": "V-LP-TB-02-BASE",
-                "amount": 64990,
+                "amount": 6499,
                 "status": "failed",
                 "failure_reason": "seeded: payment failed at gateway",
             }

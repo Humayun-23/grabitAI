@@ -29,8 +29,8 @@ from app.services.transaction_controller import execute
 
 MERCHANT = "m-techbazaar"
 VARIANT = "V-LP-TB-01-BASE"  # 12 seeded units
-AMOUNT_RUPEES = 52990.0
-AMOUNT_PAISE = 5299000
+AMOUNT_RUPEES = 5299.0
+AMOUNT_PAISE = 529900
 KEY_SECRET = "test-key-secret"
 WEBHOOK_SECRET = "test-webhook-secret"
 
@@ -126,7 +126,7 @@ async def _awaiting_order(
     policy = mandate_signing.self_signed(
         DelegatedPolicy(
             id="delegation-pay-1",
-            max_transaction_amount=60000.0,
+            max_transaction_amount=6000.0,
             allowed_categories=["laptops"],
             allowed_merchant_verified_only=True,
             max_transactions=2,

@@ -59,12 +59,15 @@ finding a workaround.
   made — not retrofitted afterward. If you add a new decision point, add its
   audit log call in the same commit.
 - Optimizer scoring must stay pure arithmetic over normalized features —
-  no LLM calls inside `optimizer.py`. Intent extraction is the only place
-  an LLM call is allowed in the AI buyer path.
-- Upsell/cross-sell suggestions (upsell.py) must be algorithmic DB lookups
-  (accessory_for_categories match, co-purchase frequency, etc.) — no LLM
-  call in this path either. Only intent_extraction.py is allowed to call
-  the LLM.
+  no LLM calls inside `optimizer.py`.
+- LLM calls are allowed in exactly two places: `intent_extraction.py` (intent
+  parsing) and the seller/buyer negotiation in `upsell.py` (accessory pitch +
+  advisory worth verdict). The negotiation LLM never decides alone:
+  the seller LLM may only choose among in-stock DB candidates (unknown ids
+  fall back to cheapest-first; price always comes from the DB row, never the
+  LLM), the buyer LLM's `worth_it` is AND-ed with deterministic budget/cap
+  guards, any LLM failure falls back to the deterministic path, and the human
+  (`accept_upsell`) plus the policy gate still have the final say.
 - New Pydantic schemas go in `app/schemas/`, SQLAlchemy models in
   `app/models/` — don't conflate the two into one file.
 - Write pytest tests alongside every service function you add. Don't mark a

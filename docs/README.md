@@ -5,7 +5,6 @@ buildathon. An AI buyer parses a natural-language shopping request, scores the
 merchant's catalog against it, offers an upsell, and executes the purchase
 through a bounded, human-delegated policy gate into Razorpay test mode — with
 every decision streamed live to an audit timeline.
-
 Product rationale and design narrative live in [`PROJECT_CONTEXT.md`](../PROJECT_CONTEXT.md).
 These docs cover what was built and how to run it.
 
@@ -18,6 +17,7 @@ These docs cover what was built and how to run it.
 | [demo-script.md](demo-script.md) | The buildathon demo: four scripted scenarios, how to run them live |
 | [judge-handout.md](judge-handout.md) | One-page bar → proof map: what to point at on screen, and the test that backs each claim |
 | [development.md](development.md) | Setup, commands, env vars, testing conventions |
+| [testing.md](testing.md) | How to test every functionality: pytest suite map, live HTTP smoke recipes, UI/E2E walkthrough, pre-delivery checklist |
 
 ## What was built (summary)
 

@@ -59,10 +59,17 @@
 
     <div class="flex-1"></div>
 
-    <a href="/static/index.html"
-      class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-zinc-800 bg-panel text-zinc-400 text-[11px] font-medium hover:text-zinc-200 hover:border-zinc-700 transition-colors">
-      Command Center &rarr;
-    </a>
+    <nav class="hidden md:flex items-center gap-1 bg-raise/80 border border-zinc-800 rounded-lg p-1">
+      <a id="nav-cmd-link" href="/static/index.html" class="px-2.5 py-1 rounded text-[11px] font-medium text-zinc-400 hover:text-white transition-colors">
+        🎮 Command Center
+      </a>
+      <a id="nav-audit-link" href="/static/audit.html" class="px-2.5 py-1 rounded text-[11px] font-medium text-zinc-400 hover:text-white transition-colors">
+        📜 Judge Trace
+      </a>
+      <a id="nav-growth-link" href="/static/merchant.html" class="px-2.5 py-1 rounded text-[11px] font-medium text-white bg-zinc-800 border border-zinc-700/60 shadow-sm">
+        📈 Growth Console
+      </a>
+    </nav>
 
     <button id="btn-refresh" class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-amber-500/30 bg-amber-500/[.07] text-amber-300 text-[11px] font-medium hover:border-amber-400/60 hover:bg-amber-500/15 transition-colors">
       <svg id="icon-refresh" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
@@ -217,6 +224,16 @@
     } finally {
       icon.classList.remove("animate-spin");
     }
+  }
+
+  const sid = new URLSearchParams(location.search).get("session");
+  if (sid) {
+    const cmd = $("nav-cmd-link");
+    if (cmd) cmd.href = `/static/index.html?session=${encodeURIComponent(sid)}`;
+    const audit = $("nav-audit-link");
+    if (audit) audit.href = `/static/audit.html?session=${encodeURIComponent(sid)}`;
+    const growth = $("nav-growth-link");
+    if (growth) growth.href = `/static/merchant.html?session=${encodeURIComponent(sid)}`;
   }
 
   $("btn-refresh").addEventListener("click", refresh);
