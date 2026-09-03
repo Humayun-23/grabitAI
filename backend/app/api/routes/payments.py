@@ -28,6 +28,7 @@ logger = logging.getLogger("grabitai.payments")
 
 webhook_router = APIRouter(prefix="/api/webhooks", tags=["webhooks"])
 checkout_router = APIRouter(prefix="/api/checkout", tags=["checkout"])
+orders_router = APIRouter(prefix="/api/orders", tags=["orders"])
 
 
 class CheckoutVerifyRequest(BaseModel):
@@ -151,5 +152,16 @@ async def checkout_abandon(payload: CheckoutAbandonRequest, session: AsyncSessio
         reason="checkout abandoned before payment",
         session=session,
     )
+    await session.commit()
+    return result
+
+
+@orders_router.post("/{order_id}/cancel")
+async def cancel_order(order_id: str, session: AsyncSession = Depends(get_db)) -> dict:
+    """Buyer-initiated cancel of a CONFIRMED order: Razorpay refund, then
+    stock + delegation-cap restore. Clean state-machine results
+    (already_refunded / refused_unpaid / unknown_order / refund_failed) —
+    never a raw exception. Emits `order_refunded` (ok) or `refund_failed`."""
+    result = await transaction_controller.cancel_order(order_id, session=session)
     await session.commit()
     return result

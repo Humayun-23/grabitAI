@@ -90,6 +90,35 @@ async def create_order(
     return order
 
 
+async def create_refund(payment_id: str, amount_paise: int, *, session_id: str = "default") -> dict:
+    """Refund a captured payment. `amount_paise` is exact; returns the refund dict.
+
+    Same seam contract as `create_order`: worker-thread SDK call, every
+    failure surfaces as exactly one RazorpayError so the controller can keep
+    order state consistent.
+    """
+    try:
+        refund = await asyncio.to_thread(_create_refund_sync, payment_id, amount_paise)
+    except RazorpayError:
+        raise
+    except Exception as exc:
+        logger.error("razorpay refund failed for payment %s: %s", payment_id, exc)
+        raise RazorpayError(f"{type(exc).__name__}: {exc}") from exc
+    await audit_trail.log_event(
+        session_id,
+        "razorpay_refund_issued",
+        {"razorpay_payment_id": payment_id, "razorpay_refund_id": refund.get("id"), "amount_paise": amount_paise},
+        message=f"Razorpay refund {refund.get('id')} issued for payment {payment_id}.",
+    )
+    logger.info("razorpay refund issued: %s for payment %s", refund.get("id"), payment_id)
+    return refund
+
+
+def _create_refund_sync(payment_id: str, amount_paise: int) -> dict:
+    """Blocking SDK call; runs on a worker thread only."""
+    return _get_client().payment.refund(payment_id, {"amount": amount_paise})
+
+
 def _create_order_sync(paise: int, currency: str, receipt_id: str) -> dict:
     """Blocking SDK call; runs on a worker thread only."""
     return _get_client().order.create(

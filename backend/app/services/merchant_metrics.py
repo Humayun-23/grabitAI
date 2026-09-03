@@ -44,11 +44,14 @@ async def growth_metrics(session: AsyncSession, *, recent_limit: int = 20) -> Me
 
     confirmed: list[tuple[OrderModel, str]] = []
     failed = 0
+    refunded: list[OrderModel] = []
     for order, category, _product_name, _merchant_name in rows:
         if order.status == "confirmed":
             confirmed.append((order, category))
         elif order.status == "failed":
             failed += 1
+        elif order.status == "refunded":
+            refunded.append(order)
 
     revenue = sum(float(o.amount) for o, _ in confirmed)
     aov = round(revenue / len(confirmed), 2) if confirmed else None
@@ -109,7 +112,9 @@ async def growth_metrics(session: AsyncSession, *, recent_limit: int = 20) -> Me
     return MerchantMetrics(
         ai_orders_confirmed=len(confirmed),
         ai_orders_failed=failed,
+        ai_orders_refunded=len(refunded),
         ai_revenue_inr=round(revenue, 2),
+        ai_refunded_inr=round(sum(float(o.amount) for o in refunded), 2),
         aov_inr=aov,
         upsell_offers=int(upsell_offers),
         upsell_accepted=accepted,

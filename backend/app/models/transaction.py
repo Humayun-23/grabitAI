@@ -80,8 +80,10 @@ class OrderModel(Base):
     """One gated purchase attempt and its payment lifecycle.
 
     reserved -> awaiting_payment -> confirmed | failed.
-    A failed order releases its reservation; stock only becomes a committed
-    sale on `confirmed`, which requires a signature-verified Razorpay event.
+    A confirmed order can later move to `refunded` (buyer cancel: Razorpay
+    refund, stock + delegation cap restored). A failed order releases its
+    reservation; stock only becomes a committed sale on `confirmed`, which
+    requires a signature-verified Razorpay event.
     """
 
     __tablename__ = "orders"

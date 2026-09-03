@@ -22,6 +22,7 @@ razorpay_client.
 """
 import uuid
 from base64 import b64encode
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -372,6 +373,90 @@ async def fail_payment(razorpay_order_id: str, reason: str, *, session: AsyncSes
             db=session,
         )
     return {"status": "failed", "order_id": order.id, "released": released, "message": message}
+
+
+async def cancel_order(order_id: str, *, session: AsyncSession) -> dict:
+    """Refund a CONFIRMED order: Razorpay refund first, then stock + cap restore.
+
+    The row lock is held across the SDK call on purpose: a concurrent second
+    cancel blocks on the lock, then sees `refunded` and returns
+    `already_refunded` instead of double-refunding at Razorpay. Only
+    `confirmed` orders hold captured money; every other status gets a clean
+    refusal, never an exception. SDK failure leaves the order `confirmed`
+    with a durable `refund_failed` entry.
+    """
+    async with session.begin_nested():
+        rows = await session.execute(
+            select(OrderModel).where(OrderModel.id == order_id).with_for_update()
+        )
+        order = rows.scalar_one_or_none()
+        if order is None:
+            return {"status": "unknown_order"}
+        if order.status == "refunded":
+            return {"status": "already_refunded", "order_id": order.id}
+        if order.status != "confirmed":
+            return {
+                "status": "refused_unpaid",
+                "order_id": order.id,
+                "message": f"Order {order.id!r} is {order.status}; only confirmed orders hold captured money.",
+            }
+        sid = order.session_id or "unattributed"
+        if not order.razorpay_payment_id:
+            message = f"Order {order.id!r} is confirmed but has no payment id; cannot refund."
+            await audit_trail.log_event(
+                sid, "refund_failed", {"order_id": order.id, "reason": "missing_payment_id"},
+                status="failed", message=message, db=session,
+            )
+            return {"status": "refund_failed", "order_id": order.id, "message": message}
+        try:
+            refund = await razorpay_client.create_refund(
+                order.razorpay_payment_id, int(Decimal(str(order.amount)) * 100), session_id=sid
+            )
+        except razorpay_client.RazorpayError as exc:
+            message = f"Order {order.id!r} refund failed ({exc}); order stays confirmed, no stock moved."
+            await audit_trail.log_event(
+                sid, "refund_failed", {"order_id": order.id, "reason": str(exc)},
+                status="failed", message=message, db=session,
+            )
+            return {"status": "refund_failed", "order_id": order.id, "message": message}
+
+        locked_variant = await session.execute(
+            select(VariantModel).where(VariantModel.id == order.variant_id).with_for_update()
+        )
+        variant = locked_variant.scalar_one_or_none()
+        released = False
+        if variant is not None:
+            variant.stock_qty += 1
+            released = True
+
+        delegation_row = await session.execute(
+            select(DelegatedPolicyModel).where(DelegatedPolicyModel.id == order.policy_id).with_for_update()
+        )
+        delegation = delegation_row.scalar_one_or_none()
+        if delegation is not None:
+            delegation.transactions_used = max(0, delegation.transactions_used - 1)
+
+        order.status = "refunded"
+        message = (
+            f"Order {order.id!r} REFUNDED: INR {float(order.amount):,.2f} returned "
+            f"(refund {refund.get('id')}); "
+            + ("unit back on the shelf. " if released else "")
+        )
+        await audit_trail.log_event(
+            sid,
+            "order_refunded",
+            {
+                "order_id": order.id,
+                "razorpay_order_id": order.razorpay_order_id,
+                "razorpay_payment_id": order.razorpay_payment_id,
+                "razorpay_refund_id": refund.get("id"),
+                "amount_inr": float(order.amount),
+                "released": released,
+            },
+            message=message,
+            db=session,
+        )
+    return {"status": "refunded", "order_id": order.id, "released": released, "message": message}
 
 
 async def verify_and_confirm_checkout(

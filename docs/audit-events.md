@@ -53,11 +53,13 @@ acceptance:
 | 7 | `inventory_miss` | `transaction_controller` | **blocked** | variant, restock ETA |
 | 8 | `inventory_reserved` | `transaction_controller` | ok | order id, remaining qty (written inside the reservation transaction) |
 | 9 | `razorpay_order_created` | `razorpay_client` | ok | Razorpay order id, amount in paise, receipt |
-| 10 | `payment_verified` | `transaction_controller` | ok | payment id; signature + `captured` status verified |
 | 11 | `order_confirmed` | `transaction_controller` | ok | order/payment ids, captured amount — reservation becomes a committed sale |
 | 12 | `payment_failed` | `transaction_controller` | **failed** | reason, whether stock was released (never for captured money) |
 | 13 | `payment_setup_failed` | `transaction_controller` | **failed** | Razorpay order creation failed; reservation rolled back, nothing moved |
 | 14 | `webhook_rejected` | `api/routes/payments.py` | **blocked** | signature prefix; forged/untrusted webhook, order untouched |
+| 15 | `razorpay_refund_issued` | `razorpay_client` | ok | SDK-level fact: payment id, refund id, exact paise — emitted before the state transition |
+| 16 | `order_refunded` | `transaction_controller` | ok | order/payment/refund ids, amount, `released: true` — stock + delegation cap restored; money moved back |
+| 17 | `refund_failed` | `transaction_controller` | **failed** | order stays `confirmed`, nothing moved — retry later; reason (`missing_payment_id`, SDK error) |
 
 Guarantees worth pointing at during the demo:
 - A **blocked** transaction leaves stock, cap, and Razorpay untouched — the

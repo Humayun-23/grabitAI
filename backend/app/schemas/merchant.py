@@ -26,7 +26,9 @@ class MerchantMetrics(BaseModel):
 
     ai_orders_confirmed: int
     ai_orders_failed: int
+    ai_orders_refunded: int = 0
     ai_revenue_inr: float
+    ai_refunded_inr: float = 0.0
     aov_inr: float | None = None
     upsell_offers: int
     upsell_accepted: int
