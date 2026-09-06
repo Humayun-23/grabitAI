@@ -60,7 +60,21 @@ acceptance:
 | 15 | `razorpay_refund_issued` | `razorpay_client` | ok | SDK-level fact: payment id, refund id, exact paise — emitted before the state transition |
 | 16 | `order_refunded` | `transaction_controller` | ok | order/payment/refund ids, amount, `released: true` — stock + delegation cap restored; money moved back |
 | 17 | `refund_failed` | `transaction_controller` | **failed** | order stays `confirmed`, nothing moved — retry later; reason (`missing_payment_id`, SDK error) |
+| 18 | `mcp_search` | `mcp_tools` (foreign MCP client) | ok / **failed** | category, max_price, `result_count` + `result_ids` (cheapest-first) |
+| 19 | `mcp_product_detail` | `mcp_tools` | ok / **failed** | product id, name, merchant, DB base price |
+| 20 | `mcp_stock` | `mcp_tools` | ok / **failed** | variant availability (`in_stock`, `qty`) |
+| 21 | `mcp_price_total` | `mcp_tools` | ok / **failed** | variant, fulfillment method, subtotal/fulfillment/total breakdown |
+| 22 | `mcp_policies` | `mcp_tools` | ok / **failed** | return window, refund type, cancellation flag |
+| 23 | `mcp_purchase_preview` | `mcp_purchase` (foreign MCP client) | ok / **blocked** / **failed** | policy id, action, authz detail (`confirm=False` dry-run; no stock reserved, no money moved) |
+| 24 | `mcp_purchase` | `mcp_purchase` | ok / **blocked** / **failed** | policy id, action (`confirm=True` initiation); gate runs immediately after on the same single context |
 
+MCP upsell reads reuse their domain steps instead of double-logging: the
+seller pitch emits `upsell_suggested` / `upsell_declined` (deterministic,
+cheapest-first, price from the DB) and the advisory verdict emits
+`buyer_verdict`. MCP purchase calls derive `ProposedAction` price and merchant
+details strictly from database rows (never client parameters). One foreign-agent
+call, one row — misses are typed `NotFound` errors with a **failed** row, never
+a 500.
 Guarantees worth pointing at during the demo:
 - A **blocked** transaction leaves stock, cap, and Razorpay untouched — the
   trail shows exactly which rule stopped it and why no money moved.

@@ -5,7 +5,8 @@ green baseline. One phase per branch, squash-merge only when green. Never
 start the next phase on a red suite.
 
 Branch chain so far: `feat/phase-0-baseline` → `feat/phase-1-adversarial` →
-`feat/baseline-repair` → `feat/phase-2-audit-chain` (HEAD).
+`feat/baseline-repair` → `feat/phase-2-audit-chain` → `feat/phase-3-refunds` →
+`feat/phase-4-counterfactual` → `feat/phase-5a-mcp-read` (HEAD).
 
 ## Status
 
@@ -15,10 +16,10 @@ Branch chain so far: `feat/phase-0-baseline` → `feat/phase-1-adversarial` →
 | 1 | Adversarial triple-beat script + gate-abuse tests | Done — `docs/adversarial-demo.md`, `tests/test_policy_abuse.py` |
 | Repair | Checkout slice, console copy, live-LLM skip | Done — test-only changes |
 | 2 | Hash-chained audit ledger + verify endpoint + backfill | Done — 183 passed / 5 skipped, live-verified |
-| 3 | Refund lifecycle (cancel → Razorpay refund → stock restore) | Next |
-| 4 | Counterfactual card in console (UI only) | Queued |
-| 5a | MCP read-only tools (foreign-agent reads) | Queued |
-| 5b | MCP gated purchase (foreign-agent transacts) | Queued, only after 5a |
+| 3 | Refund lifecycle (cancel → Razorpay refund → stock restore) | Done — `transaction_controller.cancel_order`, `POST /api/orders/{id}/cancel`, `tests/test_refunds.py` |
+| 4 | Counterfactual card in console (UI only) | Done — cheapest-vs-intent card in `static/index.html`, zero backend risk |
+| 5a | MCP read-only tools (foreign-agent reads) | Done — `services/mcp_tools.py` + `api/mcp.py` mounted at `/mcp`, 12 tests in `tests/test_mcp.py`, 204 passed / 5 skipped |
+| 5b | MCP gated purchase (foreign-agent transacts) | Done — `services/mcp_purchase.py`, `purchase` tool in `api/mcp.py`, `tests/test_mcp.py` (18 tests), `app.scripts.mcp_demo`, 210 passed / 5 skipped |
 
 ## Stop rules (every phase)
 
@@ -133,16 +134,17 @@ Scripted stage attacks, zero service changes: `docs/adversarial-demo.md`.
 5. Done when a foreign MCP client lists laptops and quotes the upsell pitch
    without touching the UI.
 
-## Phase 5b — MCP gated purchase (only after 5a green)
+## Phase 5b — MCP gated purchase (Done)
 
 1. One tool: `purchase(policy_id, variant_id, confirm: bool)` → server-side
    `ProposedAction` (price from DB, never the wire) →
    `policy_engine.authorize()` → `transaction_controller.execute()`.
    `confirm=False` dry-runs authorize only.
 2. Tests: cap-blocked leaves no order; confirmed decrements stock; chain
-   verifies over the MCP session.
+   verifies over the MCP session (`tests/test_mcp.py`, 18 passed).
 3. Stage beat: external agent searches → takes pitch → asks human →
-   purchases → judge watches your timeline fill from their agent.
+   purchases → judge watches your timeline fill from their agent
+   (`app.scripts.mcp_demo`, `docs/demo-script.md` Scenario 5).
 
 ## Stage pre-flight (day-of)
 

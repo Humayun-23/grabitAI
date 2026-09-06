@@ -21,6 +21,8 @@ import hmac
 import logging
 from decimal import Decimal
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.config import get_settings
 from app.services import audit_trail
 
@@ -61,7 +63,12 @@ def _hmac_hex(message: bytes | str, secret: str) -> str:
 
 
 async def create_order(
-    amount, currency: str = "INR", receipt_id: str = "", session_id: str = "default"
+    amount,
+    currency: str = "INR",
+    receipt_id: str = "",
+    session_id: str = "default",
+    *,
+    db: AsyncSession | None = None,
 ) -> dict:
     """Create a Razorpay order. `amount` is in RUPEES; returns the order dict
     (id/status/amount in paise).
@@ -85,6 +92,7 @@ async def create_order(
         "razorpay_order_created",
         {"razorpay_order_id": order.get("id"), "amount_paise": paise, "receipt": receipt_id},
         message=f"Razorpay order {order.get('id')} created for INR {amount:,.2f}.",
+        db=db,
     )
     logger.info("razorpay order created: %s for receipt %s", order.get("id"), receipt_id)
     return order

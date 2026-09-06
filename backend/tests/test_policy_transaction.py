@@ -44,7 +44,7 @@ def make_action(**overrides) -> ProposedAction:
 def fake_create_order(monkeypatch: pytest.MonkeyPatch):
     """Stand in for the real Razorpay API so unit tests never touch network."""
 
-    async def _fake(amount, currency="INR", receipt_id="", session_id="default"):
+    async def _fake(amount, currency="INR", receipt_id="", session_id="default", **kwargs):
         return {"id": f"order_fake_{receipt_id[-12:]}", "status": "created", "amount": int(amount * 100)}
     monkeypatch.setattr(razorpay_client, "create_order", _fake)
 

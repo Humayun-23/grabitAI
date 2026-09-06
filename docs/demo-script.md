@@ -136,6 +136,35 @@ field, wrong key, malformed signature, full gate chain) and
 `…::test_execute_with_tampered_row_blocks_and_audits_mandate_invalid` for the
 end-to-end DB-row tamper.
 
+## Scenario 5 — Foreign MCP Agent (the agentic commerce beat)
+
+Session id: `mcp-foreign-demo`.
+
+An external autonomous agent (Claude Desktop, Cursor, or foreign script) connects
+to grabitAI's official MCP server endpoint mounted at `/mcp` (or runs via SDK).
+The foreign agent drives the entire commerce cycle without touching our web UI:
+searches products → inspects live catalog detail → receives the seller's complement
+pitch → runs advisory evaluation against its human's spend ceiling → dry-runs authorization
+(`confirm=False`) → executes confirmed purchase (`confirm=True`).
+
+To run the full beat live on stage:
+
+```bash
+docker-compose exec app python -m app.scripts.mcp_demo mcp-foreign-demo
+```
+
+Narration: *"Here is an external AI agent using Model Context Protocol to interact with
+our merchant federation. Notice how the agent reads products, gets a complementary
+sleeve pitch from the merchant, and checks its mandate. When it decides to purchase,
+it calls `purchase(policy_id, variant_id, confirm=True)`. The agent never passes a
+price over the wire — the gate reads the DB row directly, verifies the Ed25519 mandate,
+reserves the physical stock, and creates the Razorpay test order. The judge watches
+the entire timeline fill live in `audit.html`, and we close with cryptographic proof:
+`GET /api/audit/verify/mcp-foreign-demo` returns `ok: true`."*
+
+Automated proof: `pytest backend/tests/test_mcp.py` (18 tests verifying read tools,
+cap blocks, confirmed stock decrements, and full-session hash chaining).
+
 ## UI preset — Cross-Merchant Trust (federation showcase)
 
 The demo UI's emerald **Cross-Merchant Trust** preset button tells the

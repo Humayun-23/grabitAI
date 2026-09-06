@@ -32,6 +32,7 @@ from app.schemas.demo import (
     MandateAuthority,
     MandateSettlement,
     MandateView,
+    McpDemoRequest,
     TamperDemoRequest,
     TamperDemoResponse,
     UpsellExecuteRequest,
@@ -336,6 +337,100 @@ async def execute_tamper(
     result = await transaction_controller.execute(action, tampered_policy, session=session, session_id=sid)
     await session.commit()
     return TamperDemoResponse(session_id=sid, purchase=result)
+
+
+@router.post("/mcp", response_model=dict)
+async def execute_mcp_demo(
+    request: McpDemoRequest, session: AsyncSession = Depends(get_db)
+) -> dict:
+    """Scenario 5: Foreign MCP agent stage beat.
+
+    Demonstrates external agentic commerce through MCP tools:
+    1. search_products
+    2. get_product_detail
+    3. suggest_upsell & evaluate_upsell
+    4. purchase(confirm=False) dry-run authorization
+    5. purchase(confirm=True) gated transaction execution
+    """
+    from sqlalchemy import select
+
+    from app.models import VariantModel
+    from app.services import mcp_purchase, mcp_tools
+
+    sid = request.session_id
+    policy_id = f"mcp-{sid}"
+
+    # Setup signed policy mandate for this session (INR 60,000 ceiling, max 3 txns)
+    base_policy = DelegatedPolicy(
+        id=policy_id,
+        max_transaction_amount=60000.0,
+        allowed_categories=["laptops", "accessories"],
+        allowed_merchant_verified_only=True,
+        max_transactions=3,
+        expires_at=datetime.now(UTC) + timedelta(hours=24),
+    )
+    signed = mandate_signing.self_signed(base_policy)
+    await session.merge(
+        DelegatedPolicyModel(
+            id=signed.id,
+            max_transaction_amount=signed.max_transaction_amount,
+            allowed_categories=signed.allowed_categories,
+            allowed_merchant_verified_only=signed.allowed_merchant_verified_only,
+            max_transactions=signed.max_transactions,
+            transactions_used=0,
+            expires_at=signed.expires_at,
+            public_key=b64decode(signed.public_key) if signed.public_key else None,
+            signature=b64decode(signed.signature) if signed.signature else None,
+        )
+    )
+    await session.commit()
+
+    # 1. Search products
+    products = await mcp_tools.search_products("laptops", max_price=60000.0, session_id=sid)
+    if not products:
+        raise HTTPException(status_code=404, detail="no products found")
+    selected_product = products[0]
+
+    # 2. Get detail and variant
+    await mcp_tools.get_product_detail(selected_product.id, session_id=sid)
+    variant = (
+        await session.execute(
+            select(VariantModel).where(VariantModel.product_id == selected_product.id)
+        )
+    ).scalars().first()
+    if not variant:
+        raise HTTPException(status_code=404, detail="no variant found")
+
+    # 3. Suggest & evaluate upsell
+    upsell = await mcp_tools.suggest_upsell_for_product(selected_product.id, session_id=sid)
+    if upsell:
+        await mcp_tools.evaluate_upsell_offer(
+            upsell.product.id, selected_product.base_price, max_budget=60000.0, session_id=sid
+        )
+
+    # 4. Dry-run purchase (confirm=False)
+    dry_run = await mcp_purchase.purchase(
+        policy_id=policy_id,
+        variant_id=variant.id,
+        confirm=False,
+        session_id=sid,
+    )
+
+    # 5. Confirmed purchase (confirm=True)
+    purchase_result = await mcp_purchase.purchase(
+        policy_id=policy_id,
+        variant_id=variant.id,
+        confirm=True,
+        session_id=sid,
+    )
+
+    return {
+        "status": "success",
+        "product_name": selected_product.name,
+        "variant_id": variant.id,
+        "dry_run": dry_run,
+        "purchase": purchase_result,
+    }
 
 
 @router.get("/mandate/{session_id}", response_model=MandateView)

@@ -79,6 +79,10 @@ class TamperDemoResponse(BaseModel):
     purchase: TransactionResult
 
 
+class McpDemoRequest(BaseModel):
+    session_id: str = Field(min_length=1)
+
+
 class MandateAuthority(BaseModel):
     """How this transaction was authorized, in AP2/x402 vocabulary."""
 

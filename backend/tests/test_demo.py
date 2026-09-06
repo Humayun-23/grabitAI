@@ -481,3 +481,27 @@ async def test_upsell_endpoint_runs_deferred_gated_leg(
     delegation = await db_session.get(DelegatedPolicyModel, "delegation-demo")
     assert delegation.transactions_used == 2  # cap counts the deferred leg too
     assert await _stock(db_session, "V-AC-TB-SLEEVE") == 39
+
+
+async def test_mcp_demo_endpoint_runs_stage_beat(
+    db_session, api_client, fake_create_order, payment_secrets
+) -> None:
+    """POST /api/demo/mcp runs Scenario 5: Foreign MCP agent flow.
+    Verifies dry run, gated purchase, and cryptographic hash chain."""
+    from app.services import audit_trail
+
+    res = await api_client.post(
+        "/api/demo/mcp",
+        json={"session_id": "demo-mcp-test"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "success"
+    assert "product_name" in data
+    assert data["dry_run"]["authorized"] is True
+    assert data["purchase"]["status"] == "awaiting_payment"
+
+    # Cryptographic hash chain must verify cleanly over the session
+    chain_check = await audit_trail.verify_chain("demo-mcp-test")
+    assert chain_check["ok"] is True
+    assert chain_check["checked"] >= 5

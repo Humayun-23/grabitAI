@@ -58,7 +58,7 @@ def fake_create_order(monkeypatch: pytest.MonkeyPatch):
     audit event, so the demo trace shows the razorpay step without network."""
     calls: list[dict] = []
 
-    async def _fake(amount, currency="INR", receipt_id="", session_id="default"):
+    async def _fake(amount, currency="INR", receipt_id="", session_id="default", db=None, **kwargs):
         fake = {"id": f"order_fake_{receipt_id[-12:]}", "status": "created", "amount": int(amount * 100)}
         calls.append(fake)
         await audit_trail.log_event(
@@ -66,6 +66,7 @@ def fake_create_order(monkeypatch: pytest.MonkeyPatch):
             "razorpay_order_created",
             {"razorpay_order_id": fake["id"], "amount_paise": fake["amount"], "receipt": receipt_id},
             message=f"Razorpay order {fake['id']} created for INR {amount:,.2f}.",
+            db=db,
         )
         return fake
 

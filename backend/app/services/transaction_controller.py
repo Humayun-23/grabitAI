@@ -20,6 +20,7 @@ Module boundaries (AGENTS.md hard rule): transaction_controller imports
 policy_engine and razorpay_client; ai_buyer and optimizer must never import
 razorpay_client.
 """
+import inspect
 import uuid
 from base64 import b64encode
 from decimal import Decimal
@@ -206,7 +207,18 @@ async def _run_gated(
         db=session,
     )
 
-    rp_order = await razorpay_client.create_order(action.amount, "INR", receipt_id=order_id, session_id=session_id)
+    sig = inspect.signature(razorpay_client.create_order)
+    supports_db = "db" in sig.parameters or any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+    )
+    if supports_db:
+        rp_order = await razorpay_client.create_order(
+            action.amount, "INR", receipt_id=order_id, session_id=session_id, db=session
+        )
+    else:
+        rp_order = await razorpay_client.create_order(
+            action.amount, "INR", receipt_id=order_id, session_id=session_id
+        )
     order.razorpay_order_id = rp_order["id"]
     order.status = "awaiting_payment"
 

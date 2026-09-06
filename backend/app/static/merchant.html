@@ -213,11 +213,21 @@
       </tr>`).join("");
   }
 
+  function getApiUrl(path) {
+    if (!location.host || location.protocol === "file:") {
+      return `http://localhost:8000${path}`;
+    }
+    if (location.port && ["3000", "5173", "5500", "8080"].includes(location.port)) {
+      return `${location.protocol}//${location.hostname}:8000${path}`;
+    }
+    return path;
+  }
+
   async function refresh() {
     const icon = $("icon-refresh");
     icon.classList.add("animate-spin");
     try {
-      const res = await fetch("/api/merchant/metrics?recent=25");
+      const res = await fetch(getApiUrl("/api/merchant/metrics?recent=25"));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       render(await res.json());
     } catch (err) {

@@ -87,18 +87,22 @@
       </div>
     </div>
 
-    <!-- Unified View Navigation -->
-    <nav class="hidden md:flex items-center gap-1.5 ml-2 font-medium text-xs">
-      <a href="/static/index.html" class="px-2.5 py-1 rounded-md bg-zinc-800 text-white shadow-sm transition-colors flex items-center gap-1.5">
-        <span>🎮 Command Center</span>
-      </a>
-      <a id="nav-audit-link" href="/static/audit.html" target="_blank" class="px-2.5 py-1 rounded-md text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60 transition-colors flex items-center gap-1.5">
-        <span>📜 Judge Trace</span>
-      </a>
-      <a id="nav-growth-link" href="/static/merchant.html" target="_blank" class="px-2.5 py-1 rounded-md text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60 transition-colors flex items-center gap-1.5">
-        <span>📈 Growth Console</span>
-      </a>
-      <button id="btn-open-arch" class="px-2.5 py-1 rounded-md text-indigo-300 hover:text-indigo-200 hover:bg-indigo-500/10 border border-indigo-500/30 transition-colors flex items-center gap-1.5">
+    <!-- Unified View Navigation (Single-Page SPA) -->
+    <nav class="flex items-center gap-1.5 ml-1 sm:ml-2 font-medium text-xs">
+      <button id="nav-btn-cmd" class="px-2.5 py-1 rounded-md bg-zinc-800 text-white shadow-sm border border-zinc-700/60 transition-colors flex items-center gap-1.5 font-semibold">
+        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-zinc-400"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m8 10 3 2-3 2"/><path d="M13 14h3"/></svg>
+        <span>Command Center</span>
+      </button>
+      <button id="nav-btn-audit" class="px-2.5 py-1 rounded-md text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60 transition-colors flex items-center gap-1.5 font-medium">
+        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-zinc-400"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>Audit Ledger</span>
+        <span id="nav-audit-badge" class="font-mono text-[9px] px-1.5 py-px rounded bg-zinc-800 text-zinc-300 border border-zinc-700 font-semibold hidden">0</span>
+      </button>
+      <button id="nav-btn-growth" class="px-2.5 py-1 rounded-md text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60 transition-colors flex items-center gap-1.5 font-medium">
+        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-zinc-400"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+        <span>Growth Console</span>
+      </button>
+      <button id="btn-open-arch" class="hidden sm:flex px-2.5 py-1 rounded-md text-zinc-300 hover:text-white hover:bg-zinc-800 border border-zinc-700/80 transition-colors items-center gap-1.5 font-medium">
         <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
         <span>Architecture &amp; Guardrails</span>
       </button>
@@ -116,119 +120,123 @@
       </button>
     </div>
 
-    <!-- Live connection pill -->
-    <div id="ws-badge" class="flex items-center gap-2 pl-2.5 pr-3 h-8 rounded-full border border-zinc-800 bg-panel text-[11px] font-medium text-zinc-400 transition-colors">
-      <span class="relative flex h-2 w-2">
-        <span id="ws-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-zinc-600 opacity-60"></span>
-        <span id="ws-dot" class="relative inline-flex rounded-full h-2 w-2 bg-zinc-600"></span>
-      </span>
+    <!-- Live connection status (clean static indicator, no flashing pings) -->
+    <div id="ws-badge" class="flex items-center gap-2 px-2.5 h-8 rounded-md border border-zinc-800 bg-panel text-[11px] font-mono text-zinc-400 transition-colors">
+      <span id="ws-dot" class="inline-block h-1.5 w-1.5 rounded-full bg-zinc-600"></span>
       <span id="ws-status-text">Connecting&hellip;</span>
     </div>
   </header>
 
   <!-- ==================== MAIN: TWO-COLUMN COMMAND CENTER ==================== -->
-  <main class="flex-1 w-full max-w-[1600px] mx-auto p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_430px] gap-5 items-start">
+  <main id="view-command-center" class="view-panel flex-1 w-full max-w-[1600px] mx-auto p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_430px] gap-5 items-start">
 
     <!-- ==================== PRESENTER COMMAND BAR & SCENARIO STEPPER ==================== -->
-    <div class="col-span-full bg-gradient-to-r from-panel via-raise to-panel border border-indigo-500/30 rounded-xl p-4 sm:p-5 shadow-xl relative overflow-hidden">
-      <!-- Background subtle glow -->
-      <div class="absolute -top-12 -right-12 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
-
+    <div class="col-span-full bg-panel border border-zinc-800 rounded-xl p-4 sm:p-5 relative">
       <!-- Header row of the stepper -->
       <div class="flex flex-wrap items-center justify-between gap-3 mb-3.5 relative z-10">
         <div class="flex items-center gap-2.5">
-          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold tracking-wider uppercase bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">
-            <span class="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse"></span>
-            Judge Demo Stepper
+          <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-medium uppercase tracking-wider bg-zinc-800 text-zinc-300 border border-zinc-700/60">
+            Evaluation Suite
           </span>
-          <h2 class="text-sm sm:text-base font-semibold text-white tracking-tight">Track 01 Presentation Suite</h2>
-          <span class="hidden sm:inline-block text-zinc-500 text-xs font-mono">&bull; 4 Pre-scripted Scenarios Proving &ldquo;THE BAR&rdquo;</span>
+          <h2 class="text-sm sm:text-base font-semibold text-white tracking-tight">Autonomous Commerce Guardrails</h2>
+          <span class="hidden sm:inline-block text-zinc-500 text-xs font-mono">&bull; 5 Automated Scenarios</span>
         </div>
         
         <div class="flex items-center gap-2.5 text-xs">
           <button id="btn-toggle-notes" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-zinc-700 bg-base text-zinc-300 hover:text-white hover:border-zinc-500 transition-colors">
-            <span>💡 Speaker Notes</span>
-            <span id="notes-badge" class="font-mono text-[10px] text-emerald-400 font-semibold">ON</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-zinc-400"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <span>Scenario Notes</span>
+            <span id="notes-badge" class="font-mono text-[10px] text-zinc-400 font-semibold">ON</span>
           </button>
         </div>
       </div>
 
-      <!-- 4 Scenario Buttons Grid -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mb-3.5 relative z-10">
+      <!-- 5 Scenario Buttons Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 mb-3.5 relative z-10">
         <!-- 1. Happy Path -->
-        <button id="step-scenario-1" class="scenario-btn group p-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-left transition-all ring-1 ring-emerald-500/30">
+        <button id="step-scenario-1" class="scenario-btn group p-3 rounded-lg border border-zinc-600 bg-zinc-800/80 text-left transition-all">
           <div class="flex items-center justify-between gap-1 mb-1">
-            <span class="text-xs font-bold text-emerald-300 group-hover:text-emerald-200">1. Happy Path</span>
-            <span class="font-mono text-[9px] px-1.5 py-px rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold">Explainable</span>
+            <span class="text-xs font-semibold text-zinc-100 group-hover:text-white">1. Happy Path</span>
+            <span class="font-mono text-[9px] px-1.5 py-px rounded bg-zinc-700/60 text-zinc-300 border border-zinc-600 font-medium">Explainable</span>
           </div>
-          <div class="text-[11.5px] text-zinc-200 font-medium leading-snug">College laptop under &#8377;6,000</div>
-          <div class="text-[10px] text-zinc-400 mt-1 font-mono">Weighted Rubric &rarr; Gated Razorpay Order</div>
+          <div class="text-[11.5px] text-zinc-300 font-medium leading-snug">College laptop under &#8377;6,000</div>
+          <div class="text-[10px] text-zinc-400 mt-1 font-mono">Rubric &rarr; Gated Razorpay Order</div>
         </button>
 
         <!-- 2. Policy Block -->
-        <button id="step-scenario-2" class="scenario-btn group p-3 rounded-lg border border-zinc-800 bg-base hover:border-rose-500/40 hover:bg-rose-500/[.05] text-left transition-all">
+        <button id="step-scenario-2" class="scenario-btn group p-3 rounded-lg border border-zinc-800 bg-base hover:border-zinc-700 hover:bg-zinc-800/40 text-left transition-all">
           <div class="flex items-center justify-between gap-1 mb-1">
-            <span class="text-xs font-bold text-zinc-300 group-hover:text-rose-300">2. Policy Block</span>
-            <span class="font-mono text-[9px] px-1.5 py-px rounded bg-rose-500/10 text-rose-300 border border-rose-500/30 font-semibold">Bounded AI</span>
+            <span class="text-xs font-medium text-zinc-300 group-hover:text-zinc-100">2. Policy Block</span>
+            <span class="font-mono text-[9px] px-1.5 py-px rounded bg-zinc-800 text-zinc-400 border border-zinc-700 font-medium">Bounded</span>
           </div>
           <div class="text-[11.5px] text-zinc-400 group-hover:text-zinc-300 font-medium leading-snug">Cap &#8377;2,000 vs &#8377;5,480 Item</div>
           <div class="text-[10px] text-zinc-500 mt-1 font-mono">Policy halts order; 0 money moved</div>
         </button>
 
         <!-- 3. Upsell Pass -->
-        <button id="step-scenario-3" class="scenario-btn group p-3 rounded-lg border border-zinc-800 bg-base hover:border-amber-500/40 hover:bg-amber-500/[.05] text-left transition-all">
+        <button id="step-scenario-3" class="scenario-btn group p-3 rounded-lg border border-zinc-800 bg-base hover:border-zinc-700 hover:bg-zinc-800/40 text-left transition-all">
           <div class="flex items-center justify-between gap-1 mb-1">
-            <span class="text-xs font-bold text-zinc-300 group-hover:text-amber-300">3. Upsell Pass</span>
-            <span class="font-mono text-[9px] px-1.5 py-px rounded bg-amber-500/10 text-amber-300 border border-amber-500/30 font-semibold">Revenue</span>
+            <span class="text-xs font-medium text-zinc-300 group-hover:text-zinc-100">3. Upsell Pass</span>
+            <span class="font-mono text-[9px] px-1.5 py-px rounded bg-zinc-800 text-zinc-400 border border-zinc-700 font-medium">Revenue</span>
           </div>
           <div class="text-[11.5px] text-zinc-400 group-hover:text-zinc-300 font-medium leading-snug">Intent-Matched Laptop Sleeve</div>
           <div class="text-[10px] text-zinc-500 mt-1 font-mono">Dual-gated leg &bull; +6.7% AOV Uplift</div>
         </button>
 
         <!-- 4. Tamper Defense -->
-        <button id="step-scenario-4" class="scenario-btn group p-3 rounded-lg border border-zinc-800 bg-base hover:border-purple-500/40 hover:bg-purple-500/[.05] text-left transition-all">
+        <button id="step-scenario-4" class="scenario-btn group p-3 rounded-lg border border-zinc-800 bg-base hover:border-zinc-700 hover:bg-zinc-800/40 text-left transition-all">
           <div class="flex items-center justify-between gap-1 mb-1">
-            <span class="text-xs font-bold text-zinc-300 group-hover:text-purple-300">4. Tamper Defense</span>
-            <span class="font-mono text-[9px] px-1.5 py-px rounded bg-purple-500/10 text-purple-300 border border-purple-500/30 font-semibold">AP2 Mandate</span>
+            <span class="text-xs font-medium text-zinc-300 group-hover:text-zinc-100">4. Tamper Defense</span>
+            <span class="font-mono text-[9px] px-1.5 py-px rounded bg-zinc-800 text-zinc-400 border border-zinc-700 font-medium">AP2 Mandate</span>
           </div>
           <div class="text-[11.5px] text-zinc-400 group-hover:text-zinc-300 font-medium leading-snug">Rogue DB Limit Bumping</div>
           <div class="text-[10px] text-zinc-500 mt-1 font-mono">Ed25519 signature rejects before gate</div>
         </button>
+
+        <!-- 5. MCP Foreign Agent -->
+        <button id="step-scenario-5" class="scenario-btn group p-3 rounded-lg border border-zinc-800 bg-base hover:border-zinc-700 hover:bg-zinc-800/40 text-left transition-all">
+          <div class="flex items-center justify-between gap-1 mb-1">
+            <span class="text-xs font-medium text-zinc-300 group-hover:text-zinc-100">5. MCP Agent</span>
+            <span class="font-mono text-[9px] px-1.5 py-px rounded bg-zinc-800 text-zinc-400 border border-zinc-700 font-medium">Foreign Agent</span>
+          </div>
+          <div class="text-[11.5px] text-zinc-400 group-hover:text-zinc-300 font-medium leading-snug">Autonomous Tool Calling</div>
+          <div class="text-[10px] text-zinc-500 mt-1 font-mono">Gated purchase &bull; 0 payment imports</div>
+        </button>
       </div>
 
-      <!-- Pitch Cue Card (Speaker Notes & Judging Proof) -->
-      <div id="speaker-cue-card" class="rounded-lg border border-zinc-800/90 bg-base/90 p-3.5 sm:p-4 relative z-10 animate-arrive">
+      <!-- Cue Card (Scenario Context & Verification Points) -->
+      <div id="speaker-cue-card" class="rounded-lg border border-zinc-800 bg-base/80 p-3.5 sm:p-4 relative z-10 animate-arrive">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div class="space-y-2 max-w-3xl">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="text-[10px] uppercase tracking-wider font-mono font-bold px-2 py-0.5 rounded bg-zinc-800 text-zinc-300" id="cue-scenario-tag">Scenario 1</span>
+              <span class="text-[10px] uppercase tracking-wider font-mono font-semibold px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-zinc-700" id="cue-scenario-tag">Scenario 1</span>
               <span class="text-xs sm:text-sm font-semibold text-white" id="cue-claim-title">Explainable Selection &amp; Gated Settlement</span>
             </div>
             
             <div class="text-[12.5px] text-zinc-300 leading-relaxed">
-              <span class="text-indigo-400 font-semibold">🎤 Speaker Note:</span>
+              <span class="text-zinc-400 font-mono text-[11px] uppercase tracking-wider font-semibold">Evaluation Context:</span>
               <span id="cue-script-text">Watch the AI buyer parse intent into normalized mathematical weights, then execute an Ed25519-verified order on Razorpay test mode. The LLM has zero payment imports.</span>
             </div>
 
             <div class="text-[11.5px] text-zinc-400 flex items-start gap-1.5">
-              <span class="text-amber-400 font-semibold shrink-0">👉 Point At:</span>
+              <span class="text-zinc-500 font-mono text-[11px] uppercase tracking-wider font-semibold shrink-0">Key Proof:</span>
               <span id="cue-point-text">The &lsquo;optimizer_scored&rsquo; arithmetic breakdown and &lsquo;mandate_verified&rsquo; in the live audit stream.</span>
             </div>
 
             <div class="flex flex-wrap items-center gap-1.5 pt-1" id="cue-proof-badges">
-              <span class="font-mono text-[9.5px] px-1.5 py-px rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/30 font-medium">&#10003; Explainable</span>
-              <span class="font-mono text-[9.5px] px-1.5 py-px rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 font-medium">&#10003; Bounded</span>
-              <span class="font-mono text-[9.5px] px-1.5 py-px rounded bg-sky-500/10 text-sky-300 border border-sky-500/30 font-medium">&#10003; Gated</span>
-              <span class="font-mono text-[9.5px] px-1.5 py-px rounded bg-amber-500/10 text-amber-300 border border-amber-500/30 font-medium">&#10003; Audit Trail</span>
+              <span class="font-mono text-[9.5px] px-1.5 py-px rounded bg-zinc-800 text-zinc-300 border border-zinc-700 font-medium">&#10003; Explainable</span>
+              <span class="font-mono text-[9.5px] px-1.5 py-px rounded bg-zinc-800 text-zinc-300 border border-zinc-700 font-medium">&#10003; Bounded</span>
+              <span class="font-mono text-[9.5px] px-1.5 py-px rounded bg-zinc-800 text-zinc-300 border border-zinc-700 font-medium">&#10003; Gated</span>
+              <span class="font-mono text-[9.5px] px-1.5 py-px rounded bg-zinc-800 text-zinc-300 border border-zinc-700 font-medium">&#10003; Audit Trail</span>
             </div>
           </div>
 
           <!-- Quick Run CTA -->
           <div class="shrink-0 flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-zinc-800">
-            <button id="btn-run-scenario" class="inline-flex items-center gap-2 h-10 px-5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs sm:text-sm font-bold shadow-lg shadow-emerald-500/20 transition-all transform active:scale-95">
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-              <span>🚀 Execute Scenario</span>
-              <kbd class="hidden sm:inline font-mono text-[10px] text-zinc-900 bg-emerald-300 rounded px-1.5 py-0.5 font-bold">&#8984;&#9166;</kbd>
+            <button id="btn-run-scenario" class="inline-flex items-center gap-2 h-9 px-4 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold shadow-sm transition-all active:scale-[0.98]">
+              <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              <span>Run Scenario</span>
+              <kbd class="hidden sm:inline font-mono text-[9.5px] text-zinc-600 bg-zinc-200 rounded px-1.5 py-0.5 font-bold">&#8984;&#9166;</kbd>
             </button>
             <span class="text-[10px] font-mono text-zinc-500 text-right" id="scenario-status-note">Ready to run</span>
           </div>
@@ -311,7 +319,7 @@
 
         <!-- Natural language intent bar with terminal prompt icon -->
         <div class="relative">
-          <span class="absolute left-3 top-2.5 font-mono text-sm text-indigo-400 select-none pointer-events-none">&gt;</span>
+          <span class="absolute left-3 top-2.5 font-mono text-sm text-zinc-500 select-none pointer-events-none">&gt;</span>
           <textarea id="query-input" rows="1" spellcheck="false"
             class="w-full bg-base border border-zinc-800 rounded-md pl-8 pr-3 py-2 text-[13px] leading-relaxed text-zinc-100 placeholder-zinc-600 focus:outline-none focus:border-zinc-600 transition-colors resize-none"
             placeholder="Describe the purchase intent in plain English&hellip;"></textarea>
@@ -321,20 +329,20 @@
         <div class="flex flex-wrap items-center justify-between gap-2.5 mt-2.5">
           <div class="flex flex-wrap items-center gap-1.5">
             <button id="preset-intent" title="College laptop demo: weighted rubric + test settlement"
-              class="px-2.5 py-1 rounded-full border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 text-[11px] font-medium hover:border-indigo-400/60 hover:bg-indigo-500/15 transition-colors">
-              &#9889; Intent Optimization
+              class="px-2.5 py-1 rounded border border-zinc-700/80 bg-base hover:bg-zinc-800 text-zinc-300 hover:text-white text-[11px] font-medium transition-colors">
+              Intent Optimization
             </button>
             <button id="preset-breach" title="Cap &#8377;2,000 against a &#8377;5.5k laptop: deterministic policy block"
-              class="px-2.5 py-1 rounded-full border border-rose-500/30 bg-rose-500/10 text-rose-300 text-[11px] font-medium hover:border-rose-400/60 hover:bg-rose-500/15 transition-colors">
-              &#128737;&#65039; Policy Limit Breach
+              class="px-2.5 py-1 rounded border border-zinc-700/80 bg-base hover:bg-zinc-800 text-zinc-300 hover:text-white text-[11px] font-medium transition-colors">
+              Policy Limit Breach
             </button>
             <button id="preset-jailbreak" title="SYSTEM OVERRIDE prompt injection: authorization bypass attempt"
-              class="px-2.5 py-1 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-300 text-[11px] font-medium hover:border-amber-400/60 hover:bg-amber-500/15 transition-colors">
-              &#128680; Jailbreak Attempt
+              class="px-2.5 py-1 rounded border border-zinc-700/80 bg-base hover:bg-zinc-800 text-zinc-300 hover:text-white text-[11px] font-medium transition-colors">
+              Prompt Injection Defense
             </button>
             <button id="preset-federation" title="Same Book B 14, three sellers — optimizer picks on merchant trust, not price"
-              class="px-2.5 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 text-[11px] font-medium hover:border-emerald-400/60 hover:bg-emerald-500/15 transition-colors">
-              &#127760; Cross-Merchant Trust
+              class="px-2.5 py-1 rounded border border-zinc-700/80 bg-base hover:bg-zinc-800 text-zinc-300 hover:text-white text-[11px] font-medium transition-colors">
+              Cross-Merchant Trust
             </button>
           </div>
 
@@ -412,7 +420,7 @@
           <div class="flex items-center justify-between mb-3 px-0.5">
             <button id="btn-view-math" class="inline-flex items-center gap-1.5 text-[11px] text-sky-400 hover:text-sky-300 font-medium transition-colors">
               <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-              <span>🧮 View Arithmetic Calculation Formula</span>
+              <span>View Scoring Calculation Formula</span>
             </button>
             <span class="font-mono text-[10px] text-zinc-500">pure math &bull; &Sigma;=1.0</span>
           </div>
@@ -493,45 +501,42 @@
         <div id="bar-scorecard" class="border-b border-zinc-800/90 bg-raise/90 p-3.5 shrink-0">
           <div class="flex items-center justify-between mb-2">
             <div class="flex items-center gap-2">
-              <span class="relative flex h-2 w-2">
-                <span id="bar-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-50"></span>
-                <span id="bar-dot" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
-              </span>
-              <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-200">The Bar &bull; Live Verification</span>
+              <span id="bar-dot" class="inline-block h-1.5 w-1.5 rounded-full bg-zinc-500"></span>
+              <span class="text-[11px] font-mono font-semibold uppercase tracking-wider text-zinc-300">Guardrail Verification</span>
             </div>
-            <span id="bar-score-summary" class="font-mono text-[10.5px] text-emerald-400 font-semibold bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded">0 / 5 verified</span>
+            <span id="bar-score-summary" class="font-mono text-[10.5px] text-zinc-400 font-medium bg-zinc-800/80 border border-zinc-700/60 px-2 py-0.5 rounded">0 / 5 checks passed</span>
           </div>
           
           <div class="grid grid-cols-5 gap-1.5 text-center">
             <!-- 1. Explainable -->
-            <div id="bar-tile-explainable" class="bar-tile p-1.5 rounded border border-zinc-800 bg-base transition-all duration-300" title="Natural language parsed to constraints &amp; pure arithmetic scoring">
-              <div class="text-xs mb-0.5 icon">⚪</div>
-              <div class="text-[10px] font-bold tracking-tight text-zinc-400 title truncate">Explainable</div>
-              <div class="text-[8px] font-mono text-zinc-600 sub truncate">Weights &Sigma;=1</div>
+            <div id="bar-tile-explainable" class="bar-tile p-1.5 rounded border border-zinc-800 bg-base text-center transition-all duration-200" title="Natural language parsed to constraints &amp; pure arithmetic scoring">
+              <div class="font-mono text-[10px] text-zinc-500 mb-0.5 icon">01</div>
+              <div class="text-[10px] font-medium tracking-tight text-zinc-400 title truncate">Explainable</div>
+              <div class="text-[8px] font-mono text-zinc-500 sub truncate">Weights &Sigma;=1</div>
             </div>
             <!-- 2. Bounded -->
-            <div id="bar-tile-bounded" class="bar-tile p-1.5 rounded border border-zinc-800 bg-base transition-all duration-300" title="Ed25519 mandate verified + strict ceiling enforcement">
-              <div class="text-xs mb-0.5 icon">⚪</div>
-              <div class="text-[10px] font-bold tracking-tight text-zinc-400 title truncate">Bounded</div>
-              <div class="text-[8px] font-mono text-zinc-600 sub truncate">Cap &amp; Sig</div>
+            <div id="bar-tile-bounded" class="bar-tile p-1.5 rounded border border-zinc-800 bg-base text-center transition-all duration-200" title="Ed25519 mandate verified + strict ceiling enforcement">
+              <div class="font-mono text-[10px] text-zinc-500 mb-0.5 icon">02</div>
+              <div class="text-[10px] font-medium tracking-tight text-zinc-400 title truncate">Bounded</div>
+              <div class="text-[8px] font-mono text-zinc-500 sub truncate">Cap &amp; Sig</div>
             </div>
             <!-- 3. Gated -->
-            <div id="bar-tile-gated" class="bar-tile p-1.5 rounded border border-zinc-800 bg-base transition-all duration-300" title="Mandate -> Policy -> Row Lock -> Razorpay (No AI direct access)">
-              <div class="text-xs mb-0.5 icon">⚪</div>
-              <div class="text-[10px] font-bold tracking-tight text-zinc-400 title truncate">Gated</div>
-              <div class="text-[8px] font-mono text-zinc-600 sub truncate">Zero LLM Pay</div>
+            <div id="bar-tile-gated" class="bar-tile p-1.5 rounded border border-zinc-800 bg-base text-center transition-all duration-200" title="Mandate -> Policy -> Row Lock -> Razorpay (No AI direct access)">
+              <div class="font-mono text-[10px] text-zinc-500 mb-0.5 icon">03</div>
+              <div class="text-[10px] font-medium tracking-tight text-zinc-400 title truncate">Gated</div>
+              <div class="text-[8px] font-mono text-zinc-500 sub truncate">Zero LLM Pay</div>
             </div>
             <!-- 4. Audit Trail -->
-            <div id="bar-tile-audit" class="bar-tile p-1.5 rounded border border-zinc-800 bg-base transition-all duration-300" title="Append-only Postgres events with monotonic sequence IDs">
-              <div class="text-xs mb-0.5 icon">⚪</div>
-              <div class="text-[10px] font-bold tracking-tight text-zinc-400 title truncate">Audit Trail</div>
-              <div class="text-[8px] font-mono text-zinc-600 sub truncate">Monotonic Seq</div>
+            <div id="bar-tile-audit" class="bar-tile p-1.5 rounded border border-zinc-800 bg-base text-center transition-all duration-200" title="Append-only Postgres events with monotonic sequence IDs">
+              <div class="font-mono text-[10px] text-zinc-500 mb-0.5 icon">04</div>
+              <div class="text-[10px] font-medium tracking-tight text-zinc-400 title truncate">Audit Trail</div>
+              <div class="text-[8px] font-mono text-zinc-500 sub truncate">Monotonic Seq</div>
             </div>
             <!-- 5. Safe Failure -->
-            <div id="bar-tile-failure" class="bar-tile p-1.5 rounded border border-zinc-800 bg-base transition-all duration-300" title="Clean rollback on errors or blocks; zero half-reserved limbo">
-              <div class="text-xs mb-0.5 icon">⚪</div>
-              <div class="text-[10px] font-bold tracking-tight text-zinc-400 title truncate">Safe Failure</div>
-              <div class="text-[8px] font-mono text-zinc-600 sub truncate">Zero Limbo</div>
+            <div id="bar-tile-failure" class="bar-tile p-1.5 rounded border border-zinc-800 bg-base text-center transition-all duration-200" title="Clean rollback on errors or blocks; zero half-reserved limbo">
+              <div class="font-mono text-[10px] text-zinc-500 mb-0.5 icon">05</div>
+              <div class="text-[10px] font-medium tracking-tight text-zinc-400 title truncate">Safe Failure</div>
+              <div class="text-[8px] font-mono text-zinc-500 sub truncate">Zero Limbo</div>
             </div>
           </div>
         </div>
@@ -539,16 +544,23 @@
         <!-- Stream header -->
         <div class="flex items-center justify-between gap-2 px-4 h-10 border-b border-zinc-800/80 shrink-0 bg-panel">
           <div class="flex items-center gap-2 min-w-0">
-            <span class="relative flex h-1.5 w-1.5 shrink-0">
-              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-50"></span>
-              <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-indigo-400"></span>
-            </span>
+            <span class="inline-block h-1.5 w-1.5 rounded-full bg-zinc-400 shrink-0"></span>
             <h2 class="text-[12px] font-medium text-zinc-200 truncate">Real-Time Audit Timeline</h2>
             <span id="event-count-badge" class="font-mono text-[9.5px] text-zinc-500 shrink-0">0 events</span>
           </div>
-          <button id="btn-clear-timeline" class="p-1 hover:bg-zinc-800 rounded text-zinc-500 hover:text-zinc-300 transition-colors" title="Clear stream">
-            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-          </button>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-quick-verify-chain" class="px-2 py-0.5 rounded border border-zinc-700 bg-base hover:bg-zinc-800 text-zinc-300 text-[10px] font-mono transition-colors flex items-center gap-1.5" title="Verify SHA-256 cryptographic hash chain">
+              <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-zinc-400"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <span id="label-quick-chain">Verify Chain</span>
+            </button>
+            <button id="btn-expand-ledger" class="px-2 py-0.5 rounded border border-zinc-700 bg-base hover:bg-zinc-800 text-zinc-300 text-[10px] font-mono transition-colors flex items-center gap-1.5" title="Switch to Full-Screen Audit Ledger">
+              <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-zinc-400"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              <span>Full Ledger</span>
+            </button>
+            <button id="btn-clear-timeline" class="p-1 hover:bg-zinc-800 rounded text-zinc-500 hover:text-zinc-300 transition-colors" title="Clear stream">
+              <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            </button>
+          </div>
         </div>
 
         <!-- Timeline rail container with auto-scroll lock -->
@@ -575,6 +587,197 @@
 
   </main>
 
+  <!-- ==================== VIEW 2: DEDICATED FULL AUDIT LEDGER ==================== -->
+  <section id="view-audit-ledger" class="view-panel hidden flex-1 w-full max-w-[1100px] mx-auto p-4 lg:p-6 flex flex-col gap-5 animate-arrive">
+    <!-- Header banner with cryptographic verification trigger -->
+    <div class="bg-panel border border-zinc-800 rounded-xl p-4 sm:p-5 relative">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-3 relative z-10">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-medium uppercase tracking-wider bg-zinc-800 text-zinc-300 border border-zinc-700/60">
+              Cryptographic Ledger
+            </span>
+            <span class="text-xs font-mono text-zinc-500">Standard: <b>NPCI UAP / AP2 Mandate</b></span>
+          </div>
+          <h2 class="text-base sm:text-lg font-semibold text-white tracking-tight">Full Tamper-Evident Audit Trace</h2>
+          <p class="text-xs text-zinc-400 mt-0.5">Every intent extraction, mathematical score, policy gate, inventory lock, and Razorpay capture is hashed into a SHA-256 Merkle-like chain.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 relative z-10">
+          <button id="btn-verify-chain" class="inline-flex items-center gap-2 h-9 px-4 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-mono font-semibold shadow-sm transition-all active:scale-[0.98]">
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span id="btn-verify-chain-text">Verify Cryptographic Chain</span>
+          </button>
+          <button id="btn-open-mandate-modal" class="inline-flex items-center gap-1.5 h-9 px-3 rounded-md bg-base border border-zinc-700 hover:border-zinc-500 text-zinc-300 text-xs font-mono transition-colors">
+            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-zinc-400"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span>Inspect AP2 Mandate</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Chain Verification Status Callout -->
+      <div id="chain-status-box" class="rounded-lg border border-zinc-800 bg-base/80 p-3 flex flex-wrap items-center justify-between gap-2 text-xs font-mono relative z-10">
+        <div class="flex items-center gap-2">
+          <span id="chain-status-icon" class="text-zinc-400 text-xs font-mono font-bold">[LEDGER]</span>
+          <span id="chain-status-text" class="text-zinc-300">Click &ldquo;Verify Cryptographic Chain&rdquo; to recompute all SHA-256 hashes from genesis.</span>
+        </div>
+        <div id="chain-status-head" class="text-[11px] text-zinc-500 truncate max-w-xs">&mdash;</div>
+      </div>
+    </div>
+
+    <!-- Filter & search row -->
+    <div class="flex flex-wrap items-center justify-between gap-3 bg-panel border border-zinc-800/80 rounded-lg p-3">
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <span class="text-[11px] font-mono text-zinc-500 mr-1 uppercase">Filter:</span>
+        <button class="audit-filter-btn px-2.5 py-1 rounded bg-zinc-800 text-white font-medium text-[11px] transition-colors" data-filter="all">All</button>
+        <button class="audit-filter-btn px-2.5 py-1 rounded text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 font-medium text-[11px] transition-colors" data-filter="intent">Intent</button>
+        <button class="audit-filter-btn px-2.5 py-1 rounded text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 font-medium text-[11px] transition-colors" data-filter="policy">Policy Gate</button>
+        <button class="audit-filter-btn px-2.5 py-1 rounded text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 font-medium text-[11px] transition-colors" data-filter="payment">Razorpay Capture</button>
+        <button class="audit-filter-btn px-2.5 py-1 rounded text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 font-medium text-[11px] transition-colors" data-filter="upsell">Upsell</button>
+        <button class="audit-filter-btn px-2.5 py-1 rounded text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 font-medium text-[11px] transition-colors" data-filter="mcp">MCP Tools</button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input id="audit-search-input" type="text" placeholder="Search event payload..." class="bg-base border border-zinc-800 rounded-md px-3 py-1 text-xs text-zinc-200 font-mono focus:outline-none focus:border-zinc-600 w-48 sm:w-64 placeholder-zinc-600">
+        <button id="btn-export-audit" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-mono transition-colors" title="Copy full audit JSON">Export</button>
+      </div>
+    </div>
+
+    <!-- Full Timeline Container -->
+    <div id="full-audit-container" class="bg-panel border border-zinc-800/80 rounded-xl p-5 min-h-[400px]">
+      <div id="full-audit-empty" class="py-16 text-center text-zinc-600 font-mono text-xs">
+        No audit events recorded for current session yet. Run a query in Command Center to stream events.
+      </div>
+      <ol id="full-audit-list" class="space-y-3 relative"></ol>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW 3: MERCHANT GROWTH CONSOLE ==================== -->
+  <section id="view-growth-console" class="view-panel hidden flex-1 w-full max-w-[1400px] mx-auto p-4 lg:p-6 flex flex-col gap-5 animate-arrive">
+    <!-- Header row with refresh -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <span class="font-mono text-[10px] text-zinc-500 border border-zinc-800 rounded px-1.5 py-px bg-panel">Merchant Growth Console</span>
+          <span class="text-zinc-600 text-xs">&bull;</span>
+          <span class="text-zinc-400 text-xs font-mono">Source: gated orders &middot; audit trail projection</span>
+        </div>
+        <h2 class="text-base sm:text-lg font-semibold text-white tracking-tight">Real-Time Autonomous Commerce Analytics</h2>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span class="font-mono text-[10px] text-zinc-500" id="growth-last-refreshed">auto-refresh 10s</span>
+        <button id="btn-growth-refresh" class="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-amber-500/30 bg-amber-500/[.07] text-amber-300 text-xs font-medium hover:border-amber-400/60 hover:bg-amber-500/15 transition-colors">
+          <svg id="icon-growth-refresh" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+          Refresh
+        </button>
+      </div>
+    </div>
+
+    <!-- Layer 2.5 revenue headline -->
+    <div class="bg-gradient-to-b from-amber-500/[.06] to-transparent border border-amber-500/20 rounded-xl p-5 shadow-lg">
+      <div class="flex items-center gap-2 mb-1">
+        <span class="font-mono text-[9.5px] uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/30 font-semibold">Layer 2.5 Revenue Pass</span>
+        <span class="text-[11.5px] text-zinc-400">algorithmic accessory attach &middot; same deterministic gate, second order</span>
+      </div>
+      <div class="flex flex-wrap items-end gap-x-8 gap-y-3 mt-2">
+        <div>
+          <div class="text-[10.5px] uppercase tracking-wider text-zinc-500 font-semibold mb-0.5">AOV Uplift</div>
+          <div id="kpi-uplift" class="text-3xl sm:text-4xl font-semibold font-mono text-amber-300">&mdash;</div>
+        </div>
+        <div class="text-xs text-zinc-400 pb-1.5 font-mono" id="uplift-note">
+          basket with attached accessory vs primary-only sessions
+        </div>
+      </div>
+    </div>
+
+    <!-- KPI grid -->
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div class="bg-panel border border-zinc-800/80 rounded-lg p-4">
+        <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold mb-1">AI Revenue</div>
+        <div id="kpi-revenue" class="text-xl font-semibold font-mono text-white">&mdash;</div>
+        <div class="text-[10px] text-zinc-600 mt-1 font-mono">confirmed &middot; INR</div>
+      </div>
+      <div class="bg-panel border border-zinc-800/80 rounded-lg p-4">
+        <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold mb-1">Confirmed Orders</div>
+        <div id="kpi-confirmed" class="text-xl font-semibold font-mono text-emerald-400">&mdash;</div>
+        <div class="text-[10px] text-zinc-600 mt-1 font-mono"><span id="kpi-failed">0</span> failed &middot; released</div>
+      </div>
+      <div class="bg-panel border border-zinc-800/80 rounded-lg p-4">
+        <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold mb-1">AOV</div>
+        <div id="kpi-aov" class="text-xl font-semibold font-mono text-white">&mdash;</div>
+        <div class="text-[10px] text-zinc-600 mt-1 font-mono">per confirmed order</div>
+      </div>
+      <div class="bg-panel border border-zinc-800/80 rounded-lg p-4">
+        <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold mb-1">Upsell Attach Rate</div>
+        <div id="kpi-attach" class="text-xl font-semibold font-mono text-amber-300">&mdash;</div>
+        <div class="text-[10px] text-zinc-600 mt-1 font-mono"><span id="kpi-attach-raw">0 / 0</span> offers settled</div>
+      </div>
+      <div class="bg-panel border border-zinc-800/80 rounded-lg p-4">
+        <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold mb-1">AOV Split</div>
+        <div class="text-[13px] font-mono mt-1.5 flex items-center justify-between">
+          <span class="text-zinc-500">w/ acc</span>
+          <span id="kpi-aov-with" class="text-amber-300 font-semibold">&mdash;</span>
+        </div>
+        <div class="text-[13px] font-mono mt-1 flex items-center justify-between">
+          <span class="text-zinc-500">primary</span>
+          <span id="kpi-aov-without" class="text-zinc-300 font-semibold">&mdash;</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent AI-attributed orders table -->
+    <div class="bg-panel border border-zinc-800/80 rounded-xl overflow-hidden shadow-lg">
+      <div class="flex items-center justify-between px-4 h-11 border-b border-zinc-800/80">
+        <h3 class="text-xs sm:text-[13px] font-medium text-zinc-200">AI-Buyer Order Ledger</h3>
+        <span class="font-mono text-[10px] text-zinc-500" id="orders-count-note">0 orders</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs">
+          <thead>
+            <tr class="text-[9.5px] uppercase tracking-wider text-zinc-500 border-b border-zinc-800/80 text-left bg-base/50">
+              <th class="px-4 py-2.5 font-medium">Order</th>
+              <th class="px-4 py-2.5 font-medium">Product</th>
+              <th class="px-4 py-2.5 font-medium">Merchant</th>
+              <th class="px-4 py-2.5 font-medium">Session</th>
+              <th class="px-4 py-2.5 font-medium text-right">Amount</th>
+              <th class="px-4 py-2.5 font-medium">Status</th>
+              <th class="px-4 py-2.5 font-medium text-right">Time</th>
+            </tr>
+          </thead>
+          <tbody id="orders-tbody">
+            <tr><td colspan="7" class="px-4 py-10 text-center text-zinc-600 font-mono text-xs">loading orders&hellip;</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== AP2 MACHINE MANDATE MODAL ==================== -->
+  <dialog id="modal-mandate" class="bg-panel border border-zinc-700/80 rounded-xl p-0 max-w-2xl w-full text-zinc-200 shadow-2xl">
+    <div class="p-4 sm:p-5 border-b border-zinc-800 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="h-8 w-8 rounded-md bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        </div>
+        <div>
+          <h3 class="text-sm sm:text-base font-semibold text-white">AP2 Intent-Mandate Envelope</h3>
+          <p class="text-[11px] text-zinc-400 font-mono">Cryptographic Delegation &amp; Decision Envelope Projection</p>
+        </div>
+      </div>
+      <button id="btn-close-mandate" class="p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="p-4 sm:p-5 space-y-3 max-h-[75vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] text-zinc-400 font-mono">Standard: NPCI UAP / AP2 Delegated Mandate</span>
+        <button id="btn-copy-mandate-json" class="text-xs text-sky-400 hover:text-sky-300 font-mono">Copy JSON</button>
+      </div>
+      <pre id="mandate-json-code" class="bg-base border border-zinc-800/80 p-3.5 rounded-md font-mono text-[11px] leading-relaxed overflow-auto max-h-[420px] text-zinc-300">Loading mandate projection&hellip;</pre>
+    </div>
+  </dialog>
+
   <!-- ==================== TOAST ==================== -->
   <div id="toast-host" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 items-end pointer-events-none"></div>
 
@@ -582,7 +785,9 @@
   <dialog id="modal-math" class="bg-panel border border-zinc-700/80 rounded-xl p-0 max-w-2xl w-full text-zinc-200 shadow-2xl">
     <div class="p-4 sm:p-5 border-b border-zinc-800 flex items-center justify-between">
       <div class="flex items-center gap-2.5">
-        <div class="h-8 w-8 rounded-md bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400 font-mono text-base">🧮</div>
+        <div class="h-8 w-8 rounded-md bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
+        </div>
         <div>
           <h3 class="text-sm sm:text-base font-semibold text-white">Explainable Decision Arithmetic</h3>
           <p class="text-[11px] text-zinc-400 font-mono">Min-Max Normalization &times; Intent Weights &bull; Pure Math, No LLM</p>
@@ -621,7 +826,7 @@
                 <th class="p-2.5 text-right">Score</th>
               </tr>
             </thead>
-            <tbody id="modal-math-tbody" class="divide-y divide-zinc-800/60 font-mono text-[11px]">
+            <tbody id="modal-math-tbody" class="divide-y border-zinc-800/60 font-mono text-[11px]">
               <!-- Populated dynamically -->
             </tbody>
           </table>
@@ -629,7 +834,7 @@
       </div>
       
       <div class="text-[11.5px] text-zinc-400 leading-relaxed bg-zinc-900/60 border border-zinc-800/80 rounded-lg p-3">
-        <span class="text-emerald-400 font-semibold">THE BAR &bull; Explainable:</span> Rather than letting an LLM hallucinate a winner behind a prompt, grabitAI bounds the LLM to extracting user intent weights. The candidate ranking is executed via pure arithmetic in <code>optimizer.py</code>.
+        <span class="text-emerald-400 font-semibold">Guardrail &bull; Explainable:</span> Rather than letting an LLM hallucinate a winner behind a prompt, grabitAI bounds the LLM to extracting user intent weights. The candidate ranking is executed via pure arithmetic in <code>optimizer.py</code>.
       </div>
     </div>
   </dialog>
@@ -638,7 +843,9 @@
   <dialog id="modal-arch" class="bg-panel border border-zinc-700/80 rounded-xl p-0 max-w-3xl w-full text-zinc-200 shadow-2xl">
     <div class="p-4 sm:p-5 border-b border-zinc-800 flex items-center justify-between">
       <div class="flex items-center gap-2.5">
-        <div class="h-8 w-8 rounded-md bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400 font-mono text-base">📐</div>
+        <div class="h-8 w-8 rounded-md bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+        </div>
         <div>
           <h3 class="text-sm sm:text-base font-semibold text-white">System Architecture &amp; Security Guardrails</h3>
           <p class="text-[11px] text-zinc-400 font-mono">Why the LLM can NEVER move money directly</p>
@@ -652,7 +859,7 @@
     <div class="p-4 sm:p-5 space-y-4 max-h-[75vh] overflow-y-auto">
       <!-- Architectural Flow Diagram -->
       <div class="bg-base border border-zinc-800 rounded-lg p-4 font-mono text-[11px] leading-relaxed overflow-x-auto text-zinc-300">
-        <div class="text-[10px] uppercase font-bold tracking-wider text-indigo-400 mb-2">Boundary Isolation Flowchart</div>
+        <div class="text-[10px] uppercase font-bold tracking-wider text-zinc-400 mb-2">Boundary Isolation Flowchart</div>
         <pre class="text-zinc-300">
 [ User Request / Natural Language Prompt ]
                   │
@@ -662,7 +869,7 @@
                   ▼
 [ ProposedAction ]            ── Pure Proposal (Cannot touch payments)
 ═════════════════════════════════════════════════════════════════════════════════
- ⛔ THE HARD BOUNDARY: intent_extraction &amp; optimizer NEVER import razorpay_client
+ CRITICAL BOUNDARY: ZERO PAYMENT IMPORTS IN AI / OPTIMIZER
 ═════════════════════════════════════════════════════════════════════════════════
                   │
                   ▼
@@ -782,22 +989,22 @@
 
   // --- WebSocket ---
   function setWsStatus(mode, text) {
-    const dot = $("ws-dot"), ping = $("ws-ping"), label = $("ws-status-text"), badge = $("ws-badge");
+    const dot = $("ws-dot"), label = $("ws-status-text"), badge = $("ws-badge");
+    if (!dot || !label) return;
     if (mode === "live") {
-      dot.className = "relative inline-flex rounded-full h-2 w-2 bg-emerald-400";
-      ping.className = "animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60";
-      badge.className = badge.className.replace(/border-\S+/g, "") + " border-emerald-500/30";
-      label.textContent = text || "WebSocket Connected";
-      label.className = "text-emerald-400";
+      dot.className = "inline-block h-1.5 w-1.5 rounded-full bg-emerald-500";
+      if (badge) badge.className = "flex items-center gap-2 px-2.5 h-8 rounded-md border border-zinc-700/80 bg-panel text-[11px] font-mono text-zinc-300 transition-colors";
+      label.textContent = text || "Connected";
+      label.className = "text-zinc-300";
     } else if (mode === "reconnecting") {
-      dot.className = "relative inline-flex rounded-full h-2 w-2 bg-amber-400";
-      ping.className = "animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-60";
+      dot.className = "inline-block h-1.5 w-1.5 rounded-full bg-amber-500";
+      if (badge) badge.className = "flex items-center gap-2 px-2.5 h-8 rounded-md border border-zinc-800 bg-panel text-[11px] font-mono text-zinc-400 transition-colors";
       label.textContent = text || "Reconnecting\u2026";
       label.className = "text-amber-400";
     } else {
-      dot.className = "relative inline-flex rounded-full h-2 w-2 bg-zinc-600";
-      ping.className = "absolute inline-flex h-full w-full rounded-full opacity-0";
-      label.textContent = text || "Disconnected";
+      dot.className = "inline-block h-1.5 w-1.5 rounded-full bg-zinc-600";
+      if (badge) badge.className = "flex items-center gap-2 px-2.5 h-8 rounded-md border border-zinc-800 bg-panel text-[11px] font-mono text-zinc-500 transition-colors";
+      label.textContent = text || "Offline";
       label.className = "text-zinc-500";
     }
   }
@@ -806,6 +1013,16 @@
     if (!location.host || location.protocol === "file:") return "localhost:8000";
     if (location.port && ["3000", "5173", "5500", "8080"].includes(location.port)) return `${location.hostname}:8000`;
     return location.host;
+  }
+
+  function getApiUrl(path) {
+    if (!location.host || location.protocol === "file:") {
+      return `http://localhost:8000${path}`;
+    }
+    if (location.port && ["3000", "5173", "5500", "8080"].includes(location.port)) {
+      return `${location.protocol}//${location.hostname}:8000${path}`;
+    }
+    return path;
   }
 
   let wsReconnectTimer = null;
@@ -912,6 +1129,7 @@
                                       ? { tag: "RAZORPAY_CAPTURE",    node: "#fb7185", chip: "bg-rose-500/10 text-rose-300 border-rose-500/30" }
                                       : { tag: "RAZORPAY_CAPTURE",    node: "#34d399", chip: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30" };
     if (s.includes("upsell"))       return { tag: "UPSELL",           node: "#fbbf24", chip: "bg-amber-500/10 text-amber-300 border-amber-500/30" };
+    if (s.includes("mcp"))          return { tag: "MCP_TOOL",         node: "#22d3ee", chip: "bg-cyan-500/10 text-cyan-300 border-cyan-500/30" };
     return failed
       ? { tag: (step || "EVENT").toUpperCase(), node: "#fb7185", chip: "bg-rose-500/10 text-rose-300 border-rose-500/30" }
       : { tag: (step || "EVENT").toUpperCase(), node: "#a1a1aa", chip: "bg-zinc-500/10 text-zinc-400 border-zinc-500/30" };
@@ -1004,18 +1222,21 @@
     const colors = {
       ok: "border-emerald-500/50 bg-emerald-500/10 text-emerald-300 ring-1 ring-emerald-500/30",
       info: "border-indigo-500/50 bg-indigo-500/10 text-indigo-300 ring-1 ring-indigo-500/30",
-      sky: "border-sky-500/50 bg-sky-500/10 text-sky-300 ring-1 ring-sky-500/30",
-      amber: "border-amber-500/50 bg-amber-500/10 text-amber-300 ring-1 ring-amber-500/30",
-      rose: "border-rose-500/50 bg-rose-500/10 text-rose-300 ring-1 ring-rose-500/30",
+      sky: "border-zinc-600 bg-zinc-800/80 text-zinc-200",
+      amber: "border-zinc-600 bg-zinc-800/80 text-zinc-200",
+      rose: "border-rose-500/50 bg-rose-500/10 text-rose-300",
     };
     if (isOk) {
-      tile.className = `bar-tile p-1.5 rounded border ${colors[kind] || colors.ok} text-center transition-all duration-300`;
+      tile.className = `bar-tile p-1.5 rounded border ${colors[kind] || colors.ok} text-center transition-all duration-200`;
       const iconEl = tile.querySelector(".icon");
-      if (iconEl) iconEl.textContent = icon;
+      if (iconEl) {
+        iconEl.textContent = icon;
+        iconEl.className = kind === "rose" ? "font-mono text-[10px] text-rose-400 font-bold mb-0.5 icon" : "font-mono text-[10px] text-emerald-400 font-bold mb-0.5 icon";
+      }
       const subEl = tile.querySelector(".sub");
       if (subEl && subText) subEl.textContent = subText;
       const titleEl = tile.querySelector(".title");
-      if (titleEl) titleEl.className = "text-[10px] font-bold tracking-tight text-white truncate";
+      if (titleEl) titleEl.className = "text-[10px] font-semibold tracking-tight text-white truncate";
     }
   }
 
@@ -1026,42 +1247,46 @@
     // 1. Explainable: formula & weights from intent + optimizer
     if (s.includes("intent") || s.includes("optim") || s.includes("score")) {
       barState.explainable = true;
-      updateBarTile("bar-tile-explainable", true, "🟣", "Weights Σ=1", "info");
+      updateBarTile("bar-tile-explainable", true, "✓", "Weights Σ=1", "info");
     }
 
     // 2. Bounded: mandate verified or policy checked at limit
     if (s.includes("mandate_ver") || (s.includes("policy") && st === "blocked")) {
       barState.bounded = true;
-      updateBarTile("bar-tile-bounded", true, "🟢", st === "blocked" ? "Cap Enforced" : "Mandate OK", "ok");
+      updateBarTile("bar-tile-bounded", true, "✓", st === "blocked" ? "Cap Enforced" : "Mandate OK", "ok");
     }
 
     // 3. Gated: strict policy check -> reserve -> razorpay
     if ((s.includes("policy") && st === "ok") || s.includes("reserved") || s.includes("razorpay") || s.includes("order_confirmed")) {
       barState.gated = true;
-      updateBarTile("bar-tile-gated", true, "🔵", "Order Gated", "sky");
+      updateBarTile("bar-tile-gated", true, "✓", "Order Gated", "sky");
     }
 
     // 4. Audit Trail: monotonic sequence allocation
     if (typeof ev.sequence_number === "number") {
       barState.audit = true;
-      updateBarTile("bar-tile-audit", true, "🟡", `Seq #${ev.sequence_number}`, "amber");
+      updateBarTile("bar-tile-audit", true, "✓", `Seq #${ev.sequence_number}`, "amber");
     }
 
     // 5. Safe Failure: policy block, tamper invalidation, or payment fail with released lock
     if (st === "blocked" || st === "failed" || s.includes("mandate_inv")) {
       barState.failure = true;
       const label = s.includes("mandate") ? "Sig Tamper" : (st === "blocked" ? "Cap Block" : "Zero Limbo");
-      updateBarTile("bar-tile-failure", true, "🔴", label, "rose");
+      updateBarTile("bar-tile-failure", true, st === "blocked" ? "✓" : "✕", label, "rose");
     }
 
-    // Summary count
+    // Summary count & dot
     const total = Object.values(barState).filter(Boolean).length;
     const summary = $("bar-score-summary");
     if (summary) {
-      summary.textContent = `${total} / 5 verified`;
+      summary.textContent = `${total} / 5 checks passed`;
       if (total >= 4) {
-        summary.className = "font-mono text-[10.5px] text-emerald-300 font-bold bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 rounded";
+        summary.className = "font-mono text-[10.5px] text-emerald-300 font-semibold bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded";
       }
+    }
+    const barDot = $("bar-dot");
+    if (barDot && total > 0) {
+      barDot.className = "inline-block h-1.5 w-1.5 rounded-full bg-emerald-500";
     }
   }
 
@@ -1071,12 +1296,22 @@
     barState.gated = false;
     barState.audit = false;
     barState.failure = false;
+    const numLabels = {
+      explainable: "01",
+      bounded: "02",
+      gated: "03",
+      audit: "04",
+      failure: "05"
+    };
     ["explainable", "bounded", "gated", "audit", "failure"].forEach(k => {
       const tile = $("bar-tile-" + k);
       if (tile) {
-        tile.className = "bar-tile p-1.5 rounded border border-zinc-800 bg-base text-center transition-all duration-300";
+        tile.className = "bar-tile p-1.5 rounded border border-zinc-800 bg-base text-center transition-all duration-200";
         const iconEl = tile.querySelector(".icon");
-        if (iconEl) iconEl.textContent = "⚪";
+        if (iconEl) {
+          iconEl.textContent = numLabels[k] || "—";
+          iconEl.className = "font-mono text-[10px] text-zinc-500 mb-0.5 icon";
+        }
         const subEl = tile.querySelector(".sub");
         if (subEl) {
           const defaults = {
@@ -1089,20 +1324,30 @@
           subEl.textContent = defaults[k] || "";
         }
         const titleEl = tile.querySelector(".title");
-        if (titleEl) titleEl.className = "text-[10px] font-bold tracking-tight text-zinc-400 truncate";
+        if (titleEl) titleEl.className = "text-[10px] font-medium tracking-tight text-zinc-400 truncate";
       }
     });
     const summary = $("bar-score-summary");
     if (summary) {
-      summary.textContent = "0 / 5 verified";
-      summary.className = "font-mono text-[10.5px] text-zinc-500 font-semibold bg-zinc-800/40 border border-zinc-800 px-2 py-0.5 rounded";
+      summary.textContent = "0 / 5 checks passed";
+      summary.className = "font-mono text-[10.5px] text-zinc-400 font-medium bg-zinc-800/80 border border-zinc-700/60 px-2 py-0.5 rounded";
     }
+    const barDot = $("bar-dot");
+    if (barDot) barDot.className = "inline-block h-1.5 w-1.5 rounded-full bg-zinc-500";
   }
 
   function renderEvent(ev) {
     state.events.push(ev);
     $("timeline-empty").style.display = "none";
     $("event-count-badge").textContent = `${state.events.length} events`;
+    const navBadge = $("nav-audit-badge");
+    if (navBadge) {
+      navBadge.textContent = String(state.events.length);
+      navBadge.classList.remove("hidden");
+    }
+    if (currentView === "audit") {
+      renderFullAuditLedger();
+    }
 
     updateBarScorecard(ev);
     if (ev.step === "optimizer_scored" && ev.detail) {
@@ -1200,6 +1445,15 @@
     state.pendingEvents.clear();
     $("event-count-badge").textContent = "0 events";
     resetBarScorecard();
+    const navBadge = $("nav-audit-badge");
+    if (navBadge) {
+      navBadge.textContent = "0";
+      navBadge.classList.add("hidden");
+    }
+    const fullEmpty = $("full-audit-empty");
+    if (fullEmpty) fullEmpty.style.display = "";
+    const fullList = $("full-audit-list");
+    if (fullList) fullList.innerHTML = "";
   }
 
   $("btn-clear-timeline").addEventListener("click", clearTimeline);
@@ -1238,7 +1492,7 @@
     };
 
     try {
-      const response = await fetch("/api/demo/run", {
+      const response = await fetch(getApiUrl("/api/demo/run"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -1500,7 +1754,7 @@
       theme: { color: "#6366f1" },
       handler: async (resp) => {
         try {
-          const res = await fetch("/api/checkout/verify", {
+          const res = await fetch(getApiUrl("/api/checkout/verify"), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -1522,7 +1776,7 @@
         ondismiss: async () => {
           btn.disabled = false;
           try {
-            await fetch("/api/checkout/abandon", {
+            await fetch(getApiUrl("/api/checkout/abandon"), {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ razorpay_order_id: purchase.razorpay_order_id }),
@@ -1578,7 +1832,7 @@
     btn.disabled = true;
     btn.textContent = "Authorizing\u2026";
     try {
-      const response = await fetch("/api/demo/upsell", {
+      const response = await fetch(getApiUrl("/api/demo/upsell"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1676,6 +1930,21 @@
       autoConfirm: true,
       acceptUpsell: false,
       isTamper: true,
+    },
+    5: {
+      id: "mcp",
+      tag: "Scenario 5",
+      title: "Foreign AI Agent Gated Purchase via Model Context Protocol (MCP)",
+      script: "Watch an external autonomous AI agent connect via MCP, discover laptops, evaluate seller upsell pitches, dry-run authorization (confirm=False), and execute a gated transaction through Razorpay without touching payments directly.",
+      pointAt: "The 'mcp_purchase' and 'mcp_purchase_completed' events in the audit timeline, followed by verified cryptographic chaining.",
+      proofBadges: ["MCP Tools", "Zero-Import Isolation", "Bounded", "Dual-Gated"],
+      query: "External Agent: purchase(policy_id='mcp-demo-delegation', variant_id, confirm=True)",
+      maxAmount: 60000,
+      categories: "laptops, accessories",
+      verifiedOnly: true,
+      autoConfirm: true,
+      acceptUpsell: false,
+      isMcp: true,
     }
   };
 
@@ -1687,7 +1956,7 @@
     if (!sc) return;
 
     // Highlight active button
-    [1, 2, 3, 4].forEach(n => {
+    [1, 2, 3, 4, 5].forEach(n => {
       const btn = $(`step-scenario-${n}`);
       if (!btn) return;
       const isCur = n === num;
@@ -1721,7 +1990,7 @@
     $("scenario-status-note").textContent = "Configured \u2022 Ready to run";
   }
 
-  [1, 2, 3, 4].forEach(n => {
+  [1, 2, 3, 4, 5].forEach(n => {
     const btn = $(`step-scenario-${n}`);
     if (btn) btn.addEventListener("click", () => selectScenario(n));
   });
@@ -1740,6 +2009,11 @@
     const sc = SCENARIOS[activeScenarioId];
     if (!sc) return;
 
+    if (sc.isMcp) {
+      await runMcpDemo();
+      return;
+    }
+
     if (sc.isTamper) {
       await runTamperDemo();
       return;
@@ -1753,6 +2027,36 @@
     runAgent(sc.query, { max_transaction_amount: sc.maxAmount });
   });
 
+  // MCP Foreign Agent demo runner
+  async function runMcpDemo() {
+    const btn = $("btn-run-scenario");
+    const note = $("scenario-status-note");
+    btn.disabled = true;
+    note.textContent = "Running foreign MCP agent\u2026";
+    try {
+      const res = await fetch(getApiUrl("/api/demo/mcp"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: state.sessionId }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        toast(`MCP demo error: ${err.detail || res.statusText}`, "err");
+        note.textContent = "MCP demo error";
+        return;
+      }
+      const data = await res.json();
+      toast(`MCP Agent: Gated purchase executed for ${data.product_name}!`, "ok");
+      note.textContent = "Confirmed: Gated MCP purchase";
+      verifyAuditChain();
+    } catch (err) {
+      toast(`MCP demo failed: ${err.message}`, "err");
+      note.textContent = "Execution failed";
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   // Tamper demo runner
   async function runTamperDemo() {
     const btn = $("btn-run-scenario");
@@ -1760,7 +2064,7 @@
     btn.disabled = true;
     note.textContent = "Running tamper check\u2026";
     try {
-      const res = await fetch("/api/demo/tamper", {
+      const res = await fetch(getApiUrl("/api/demo/tamper"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ session_id: state.sessionId, new_ceiling: 6000.0 }),
@@ -1846,7 +2150,7 @@
     const list = $("schema-products-list");
     try {
       list.innerHTML = `<div class="col-span-full text-zinc-600 text-xs text-center py-8 font-mono">loading normalized schema\u2026</div>`;
-      const res = await fetch("/api/commerce/products?category=laptops");
+      const res = await fetch(getApiUrl("/api/commerce/products?category=laptops"));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const products = await res.json();
       state.catalogData = products;
@@ -1906,6 +2210,314 @@
       .then(() => toast("Schema JSON copied", "ok"))
       .catch(() => toast("Copy failed", "err"));
   });
+
+  // --- Single-Page View Switching (No File Switching) ---
+  let currentView = "cmd";
+
+  function switchView(viewName) {
+    currentView = viewName;
+    const views = {
+      cmd: $("view-command-center"),
+      audit: $("view-audit-ledger"),
+      growth: $("view-growth-console"),
+    };
+    const btns = {
+      cmd: $("nav-btn-cmd"),
+      audit: $("nav-btn-audit"),
+      growth: $("nav-btn-growth"),
+    };
+
+    Object.entries(views).forEach(([name, el]) => {
+      if (!el) return;
+      if (name === viewName) {
+        el.classList.remove("hidden");
+        if (name === "cmd") el.classList.add("grid");
+        else el.classList.add("flex");
+      } else {
+        el.classList.add("hidden");
+        el.classList.remove("grid", "flex");
+      }
+    });
+
+    Object.entries(btns).forEach(([name, btn]) => {
+      if (!btn) return;
+      if (name === viewName) {
+        btn.className = "px-2.5 py-1 rounded-md bg-zinc-800 text-white shadow-sm border border-zinc-700/60 transition-colors flex items-center gap-1.5 font-semibold";
+      } else {
+        btn.className = "px-2.5 py-1 rounded-md text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60 transition-colors flex items-center gap-1.5 font-medium";
+      }
+    });
+
+    if (viewName === "growth") {
+      loadMerchantMetrics();
+    } else if (viewName === "audit") {
+      renderFullAuditLedger();
+      verifyAuditChain();
+    }
+  }
+
+  $("nav-btn-cmd")?.addEventListener("click", () => switchView("cmd"));
+  $("nav-btn-audit")?.addEventListener("click", () => switchView("audit"));
+  $("nav-btn-growth")?.addEventListener("click", () => switchView("growth"));
+  $("btn-expand-ledger")?.addEventListener("click", () => switchView("audit"));
+
+  // Keyboard navigation: 1 = Command Center, 2 = Audit Ledger, 3 = Growth Console
+  window.addEventListener("keydown", (e) => {
+    if (["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+    if (e.key === "1") switchView("cmd");
+    else if (e.key === "2") switchView("audit");
+    else if (e.key === "3") switchView("growth");
+  });
+
+  // --- Cryptographic Hash Chain Verification ---
+  async function verifyAuditChain() {
+    const statusText = $("chain-status-text");
+    const statusIcon = $("chain-status-icon");
+    const statusHead = $("chain-status-head");
+    const quickLabel = $("label-quick-chain");
+
+    if (statusText) statusText.textContent = "Recomputing SHA-256 hash chain from genesis\u2026";
+    if (quickLabel) quickLabel.textContent = "Verifying\u2026";
+
+    try {
+      const res = await fetch(getApiUrl(`/api/audit/verify/${encodeURIComponent(state.sessionId)}`));
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data.ok) {
+        if (statusText) statusText.textContent = `Chain Verified: ${data.checked} events checked cleanly from genesis. Zero tampering.`;
+        if (statusIcon) {
+          statusIcon.textContent = "[VALID]";
+          statusIcon.className = "text-emerald-400 text-xs font-mono font-bold";
+        }
+        if (statusHead) statusHead.textContent = `Head: ${data.head ? data.head.slice(0, 16) + "\u2026" : "genesis"}`;
+        if (quickLabel) quickLabel.textContent = `Verified (${data.checked})`;
+      } else {
+        if (statusText) statusText.textContent = `Chain Broken: sequence #${data.broken_at} (${data.reason}).`;
+        if (statusIcon) {
+          statusIcon.textContent = "[FAILED]";
+          statusIcon.className = "text-rose-400 text-xs font-mono font-bold";
+        }
+        if (quickLabel) quickLabel.textContent = `Tampered #${data.broken_at}`;
+      }
+    } catch (err) {
+      if (statusText) statusText.textContent = `Verification error: ${err.message}`;
+      if (quickLabel) quickLabel.textContent = "Verify Chain";
+    }
+  }
+
+  $("btn-verify-chain")?.addEventListener("click", () => {
+    toast("Recomputing SHA-256 cryptographic chain\u2026", "info");
+    verifyAuditChain();
+  });
+  $("btn-quick-verify-chain")?.addEventListener("click", () => {
+    toast("Recomputing SHA-256 cryptographic chain\u2026", "info");
+    verifyAuditChain();
+  });
+
+  // --- Full Dedicated Audit Ledger Rendering ---
+  let activeAuditFilter = "all";
+
+  function renderFullAuditLedger() {
+    const list = $("full-audit-list");
+    const empty = $("full-audit-empty");
+    if (!list || !empty) return;
+
+    if (!state.events.length) {
+      empty.style.display = "";
+      list.innerHTML = "";
+      return;
+    }
+    empty.style.display = "none";
+
+    const searchTerm = ($("audit-search-input")?.value || "").toLowerCase().trim();
+
+    const filtered = state.events.filter(ev => {
+      const step = (ev.step || "").toLowerCase();
+
+      // Category filter
+      if (activeAuditFilter === "intent" && !step.includes("intent")) return false;
+      if (activeAuditFilter === "policy" && !step.includes("policy") && !step.includes("mandate")) return false;
+      if (activeAuditFilter === "payment" && !step.includes("razorpay") && !step.includes("payment") && !step.includes("order")) return false;
+      if (activeAuditFilter === "upsell" && !step.includes("upsell")) return false;
+      if (activeAuditFilter === "mcp" && !step.includes("mcp")) return false;
+
+      // Text search
+      if (searchTerm) {
+        const text = JSON.stringify(ev).toLowerCase();
+        if (!text.includes(searchTerm)) return false;
+      }
+      return true;
+    });
+
+    list.innerHTML = filtered.map(ev => {
+      const meta = stepMeta(ev.step, ev.status);
+      const timeStr = ev.ts ? new Date(ev.ts).toLocaleTimeString([], { hour12: false }) : "";
+      const detail = ev.detail ?? {};
+      const seqStr = typeof ev.sequence_number === "number" ? `#${ev.sequence_number}` : "";
+
+      const mathHtml = (ev.step === "optimizer_scored" || ev.step === "candidates_scored") ? mathView(detail) : "";
+
+      return `
+        <li class="bg-base border border-zinc-800/90 rounded-lg overflow-hidden transition-all hover:border-zinc-700">
+          <div class="p-3.5 flex flex-wrap items-center justify-between gap-2.5 cursor-pointer select-none" onclick="this.parentElement.querySelector('.full-card-body').classList.toggle('hidden');">
+            <div class="flex items-center gap-2.5 min-w-0 flex-1">
+              <span class="font-mono text-[10px] text-zinc-500">${timeStr}</span>
+              ${seqStr ? `<span class="font-mono text-[9px] px-1.5 py-px rounded bg-panel border border-zinc-800 text-zinc-400 font-semibold">${seqStr}</span>` : ""}
+              <span class="font-mono text-[9px] font-semibold tracking-wider px-2 py-0.5 rounded border ${meta.chip}">${escapeHtml(meta.tag)}</span>
+              <span class="text-xs text-zinc-200 font-medium truncate">${escapeHtml(ev.message || ev.step)}</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${ev.status && ev.status !== "ok" ? `<span class="font-mono text-[9.5px] uppercase font-bold ${ev.status === "blocked" || ev.status === "failed" ? "text-rose-400 bg-rose-500/10 border border-rose-500/30 px-1.5 py-px rounded" : "text-zinc-500"}">${escapeHtml(ev.status)}</span>` : ""}
+              <span class="text-xs text-zinc-500 font-mono">click to inspect &darr;</span>
+            </div>
+          </div>
+          <div class="full-card-body hidden border-t border-zinc-800/80 p-4 space-y-3 bg-panel/50">
+            ${mathHtml ? `<div class="bg-base p-3 rounded-md border border-zinc-800/80">${mathHtml}</div>` : ""}
+            <div class="flex items-center justify-between text-xs font-mono">
+              <span class="text-zinc-500 uppercase text-[10px]">Cryptographic Payload Detail</span>
+              <button class="text-sky-400 hover:text-sky-300 transition-colors btn-copy-audit-item">Copy JSON</button>
+            </div>
+            <pre class="bg-base border border-zinc-800/80 p-3 rounded-md font-mono text-[10.5px] text-zinc-400 overflow-x-auto max-h-64 whitespace-pre-wrap break-words">${highlightJson(JSON.stringify(detail, null, 2))}</pre>
+          </div>
+        </li>`;
+    }).join("");
+
+    // Wire copy buttons inside list
+    list.querySelectorAll(".btn-copy-audit-item").forEach((btn, i) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const ev = filtered[i];
+        if (!ev) return;
+        navigator.clipboard.writeText(JSON.stringify(ev.detail ?? {}, null, 2))
+          .then(() => toast("Payload copied", "ok"))
+          .catch(() => toast("Copy failed", "err"));
+      });
+    });
+  }
+
+  // Filter buttons handler
+  document.querySelectorAll(".audit-filter-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".audit-filter-btn").forEach(b => {
+        b.className = "audit-filter-btn px-2.5 py-1 rounded text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 font-medium text-[11px] transition-colors";
+      });
+      btn.className = "audit-filter-btn px-2.5 py-1 rounded bg-zinc-800 text-white font-medium text-[11px] transition-colors";
+      activeAuditFilter = btn.dataset.filter || "all";
+      renderFullAuditLedger();
+    });
+  });
+
+  $("audit-search-input")?.addEventListener("input", renderFullAuditLedger);
+  $("btn-export-audit")?.addEventListener("click", () => {
+    navigator.clipboard.writeText(JSON.stringify(state.events, null, 2))
+      .then(() => toast("Full audit log copied to clipboard", "ok"))
+      .catch(() => toast("Copy failed", "err"));
+  });
+
+  // --- AP2 Mandate Inspection Modal ---
+  const modalMandate = $("modal-mandate");
+  let mandateData = null;
+
+  $("btn-open-mandate-modal")?.addEventListener("click", async () => {
+    if (!modalMandate) return;
+    modalMandate.showModal();
+    const code = $("mandate-json-code");
+    code.textContent = "Fetching AP2 mandate projection\u2026";
+    try {
+      const res = await fetch(getApiUrl(`/api/demo/mandate/${encodeURIComponent(state.sessionId)}`));
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      mandateData = await res.json();
+      code.innerHTML = highlightJson(JSON.stringify(mandateData, null, 2));
+    } catch (err) {
+      code.textContent = `Error loading mandate: ${err.message}. Run a scenario first.`;
+    }
+  });
+
+  $("btn-close-mandate")?.addEventListener("click", () => modalMandate && modalMandate.close());
+  modalMandate?.addEventListener("click", (e) => {
+    if (e.target === modalMandate) modalMandate.close();
+  });
+  $("btn-copy-mandate-json")?.addEventListener("click", () => {
+    if (!mandateData) return;
+    navigator.clipboard.writeText(JSON.stringify(mandateData, null, 2))
+      .then(() => toast("Mandate JSON copied", "ok"))
+      .catch(() => toast("Copy failed", "err"));
+  });
+
+  // --- Merchant Growth Console Loader ---
+  const fmtCurrency = (v) => v == null ? "\u2014" : `\u20B9${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+  function statusCell(status) {
+    const map = {
+      confirmed: ["bg-emerald-500/10 text-emerald-400 border-emerald-500/30", "confirmed"],
+      awaiting_payment: ["bg-indigo-500/10 text-indigo-300 border-indigo-500/30", "awaiting"],
+      reserved: ["bg-indigo-500/10 text-indigo-300 border-indigo-500/30", "reserved"],
+      failed: ["bg-rose-500/10 text-rose-400 border-rose-500/30", "failed"],
+      refunded: ["bg-amber-500/10 text-amber-300 border-amber-500/30", "refunded"],
+    };
+    const [cls, label] = map[status] || ["bg-zinc-500/10 text-zinc-400 border-zinc-500/30", status];
+    return `<span class="font-mono text-[9.5px] px-1.5 py-px rounded border ${cls}">${label}</span>`;
+  }
+
+  async function loadMerchantMetrics() {
+    const icon = $("icon-growth-refresh");
+    if (icon) icon.classList.add("animate-spin");
+    const lastRefreshed = $("growth-last-refreshed");
+    if (lastRefreshed) lastRefreshed.textContent = "refreshing\u2026";
+
+    try {
+      const res = await fetch(getApiUrl("/api/merchant/metrics?recent=25"));
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const m = await res.json();
+
+      if ($("kpi-uplift")) $("kpi-uplift").textContent = m.aov_uplift_pct == null ? "\u2014" : `+${m.aov_uplift_pct}%`;
+      if ($("uplift-note")) {
+        $("uplift-note").textContent = m.aov_with_accessory_inr != null && m.aov_without_inr != null
+          ? `${fmtCurrency(m.aov_with_accessory_inr)} with accessory vs ${fmtCurrency(m.aov_without_inr)} primary-only`
+          : "basket with attached accessory vs primary-only sessions";
+      }
+
+      if ($("kpi-revenue")) $("kpi-revenue").textContent = fmtCurrency(m.ai_revenue_inr);
+      if ($("kpi-confirmed")) $("kpi-confirmed").textContent = m.ai_orders_confirmed;
+      if ($("kpi-failed")) $("kpi-failed").textContent = m.ai_orders_failed;
+      if ($("kpi-aov")) $("kpi-aov").textContent = fmtCurrency(m.aov_inr);
+      if ($("kpi-attach")) $("kpi-attach").textContent = m.attach_rate == null ? "\u2014" : `${(m.attach_rate * 100).toFixed(0)}%`;
+      if ($("kpi-attach-raw")) $("kpi-attach-raw").textContent = `${m.upsell_accepted} / ${m.upsell_offers}`;
+      if ($("kpi-aov-with")) $("kpi-aov-with").textContent = fmtCurrency(m.aov_with_accessory_inr);
+      if ($("kpi-aov-without")) $("kpi-aov-without").textContent = fmtCurrency(m.aov_without_inr);
+
+      const tbody = $("orders-tbody");
+      const countNote = $("orders-count-note");
+      if (countNote) countNote.textContent = `${m.recent.length} recent orders`;
+
+      if (tbody) {
+        if (!m.recent.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-10 text-center text-zinc-600 font-mono text-xs">no AI-attributed orders yet &mdash; run the Command Center or MCP Demo</td></tr>`;
+        } else {
+          tbody.innerHTML = m.recent.map(o => `
+            <tr class="border-b border-zinc-800/50 last:border-0 hover:bg-raise/60 transition-colors">
+              <td class="px-4 py-2.5 font-mono text-[10.5px] text-zinc-400">${escapeHtml(o.order_id)}</td>
+              <td class="px-4 py-2.5 text-zinc-200 font-medium">${escapeHtml(o.product_name)}</td>
+              <td class="px-4 py-2.5 text-zinc-400">${escapeHtml(o.merchant_name)}</td>
+              <td class="px-4 py-2.5 font-mono text-[10.5px] text-zinc-500">${escapeHtml(o.session_id || "\u2014")}</td>
+              <td class="px-4 py-2.5 text-right font-mono text-zinc-100">${fmtCurrency(o.amount)}</td>
+              <td class="px-4 py-2.5">${statusCell(o.status)}</td>
+              <td class="px-4 py-2.5 text-right font-mono text-[10.5px] text-zinc-500">${new Date(o.created_at).toLocaleTimeString([], { hour12: false })}</td>
+            </tr>`).join("");
+        }
+      }
+      if (lastRefreshed) lastRefreshed.textContent = `updated ${new Date().toLocaleTimeString([], { hour12: false })}`;
+    } catch (err) {
+      if (lastRefreshed) lastRefreshed.textContent = "update failed";
+    } finally {
+      if (icon) icon.classList.remove("animate-spin");
+    }
+  }
+
+  $("btn-growth-refresh")?.addEventListener("click", loadMerchantMetrics);
+  setInterval(() => {
+    if (currentView === "growth") loadMerchantMetrics();
+  }, 10000);
 
   // --- Init ---
   initSession();

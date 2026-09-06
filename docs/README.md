@@ -72,6 +72,4 @@ smoke), `ruff` clean; the demo-script integration tests in
 `tests/test_mandate_signing.py` pins the mandate-integrity contract
 (tamper ⇒ `mandate_signature_invalid`).
 
-The `frontend/` directory is an unused Vite scaffold; the judge-facing UI is
-the backend-served pair `/static/index.html` (AgentCommerce command center)
-and `/static/audit.html` (live decision trace).
+The judge-facing UI is the backend-served suite: `/static/index.html` (Command Center & Scenario Stepper), `/static/audit.html` (live decision trace), and `/static/merchant.html` (Growth Console).
