@@ -66,7 +66,7 @@ async def test_mixed_context_events_replay_in_call_order(db_session) -> None:
     await audit_trail.log_event(sid, "intent_extracted", {"n": 1}, db=db_session)  # flushed, uncommitted
     await audit_trail.log_event(sid, "policy_check", {"n": 2})  # own session, committed
     await audit_trail.log_event(sid, "inventory_reserved", {"n": 3}, db=db_session)  # flushed
-    await audit_trail.log_event(sid, "razorpay_order_created", {"n": 4})  # own session, committed
+    await audit_trail.log_event(sid, "order_confirmed", {"n": 4})  # own session, committed
     await db_session.commit()
 
     replay = await audit_trail.recent_events(sid)
@@ -74,7 +74,7 @@ async def test_mixed_context_events_replay_in_call_order(db_session) -> None:
         ("intent_extracted", 1),
         ("policy_check", 2),
         ("inventory_reserved", 3),
-        ("razorpay_order_created", 4),
+        ("order_confirmed", 4),
     ]
     seqs = [e.sequence_number for e in replay]
     assert seqs == sorted(seqs) and len(set(seqs)) == len(seqs)
@@ -136,8 +136,8 @@ async def test_log_event_publishes_to_session_channel(db_session) -> None:
     try:
         event = await audit_trail.log_event(
             "s-live",
-            "razorpay_order_created",
-            {"razorpay_order_id": "order_X", "amount_paise": 5299000},
+            "order_confirmed",
+            {"order_id": "order_X", "amount_inr": 52990.0},
             message="created",
             db=db_session,
         )
@@ -147,9 +147,9 @@ async def test_log_event_publishes_to_session_channel(db_session) -> None:
         assert message is not None and message["type"] == "message"
         payload = json.loads(message["data"])
         assert payload["session_id"] == "s-live"
-        assert payload["step"] == "razorpay_order_created"
+        assert payload["step"] == "order_confirmed"
         assert payload["sequence_number"] == event.sequence_number
-        assert payload["detail"]["razorpay_order_id"] == "order_X"
+        assert payload["detail"]["order_id"] == "order_X"
     finally:
         await pubsub.unsubscribe()
         await pubsub.aclose()

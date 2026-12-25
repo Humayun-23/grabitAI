@@ -1,6 +1,5 @@
 """Demo orchestration schemas: the one-request buildathon script."""
 
-from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -15,17 +14,8 @@ class DemoRunRequest(BaseModel):
 
     `confirm_purchase` is the user/policy confirmation gate: False stops after
     the recommendation+upsell offer; True proceeds into the gated transaction
-    and the payment leg. `accept_upsell` runs the offered accessory through
+    and order confirmation. `accept_upsell` runs the offered accessory through
     its own separate gated transaction.
-
-    `payment_mode` picks the settlement leg:
-      - "auto": server drives the checkout-callback confirmation directly
-        (canned HMAC + authoritative status check) — the scripted-demo path.
-      - "checkout": stop at `awaiting_payment` and hand the widget what it
-        needs (`purchase.razorpay_order_id` / `razorpay_key_id` / `amount`);
-        the UI opens the real Razorpay Checkout widget and the callback
-        lands on POST /api/checkout/verify. Degrades to "auto" when no key
-        id is configured, so keyless local runs still settle.
     """
 
     message: str = Field(min_length=1)
@@ -33,7 +23,6 @@ class DemoRunRequest(BaseModel):
     policy: DelegatedPolicy
     confirm_purchase: bool = False
     accept_upsell: bool = False
-    payment_mode: Literal["auto", "checkout"] = "auto"
 
 
 class DemoRunResponse(BaseModel):
@@ -43,19 +32,17 @@ class DemoRunResponse(BaseModel):
     recommendation: ScoredCandidate | None
     upsell: UpsellSuggestion | None
     purchase: TransactionResult | None = None
-    payment: dict | None = None  # checkout-verification outcome for the primary
     upsell_purchase: TransactionResult | None = None
-    upsell_payment: dict | None = None
 
 
 class UpsellExecuteRequest(BaseModel):
-    """Deferred upsell execution for checkout mode: the primary order is
-    still awaiting its widget payment when the run response returns, so the
-    accessory leg starts only after that payment confirms.
+    """Deferred upsell execution: the accessory leg starts after the primary
+    is confirmed, so the accessory leg runs afterwards through its own gate
+    pass.
 
     The client names the products; the server prices the accessory from the
     catalog and re-derives the suggestion, so a client cannot dictate an
-    amount or smuggle an unoffered product past Layer 2.5.
+    amount or smuggle an unoffered product past the gate.
     """
 
     session_id: str = Field(min_length=1)
@@ -69,7 +56,7 @@ class UpsellExecuteResponse(BaseModel):
 
 
 class MandateAuthority(BaseModel):
-    """How this transaction was authorized, in AP2/x402 vocabulary."""
+    """How this transaction was authorized."""
 
     mechanism: str  # e.g. "delegated-policy gate + HMAC-verified settlement"
     rules: dict  # the gate's active constraints at decision time
@@ -77,21 +64,20 @@ class MandateAuthority(BaseModel):
 
 
 class MandateSettlement(BaseModel):
-    """The money leg: Razorpay references and authorization state."""
+    """The money leg: order references and authorization state."""
 
-    rail: str = "razorpay"
-    razorpay_order_id: str | None = None
+    rail: str = "internal"
     order_id: str | None = None  # internal orders-table id
     amount_inr: float | None = None
-    state: str  # none | created | authorized | failed
+    state: str  # none | authorized | failed
 
 
 class MandateView(BaseModel):
     """Judge-facing wire format: the delegated mandate and transaction
-    envelope rendered in the AP2/x402 draft vocabulary. A read-only
+    envelope rendered in a protocol-agnostic vocabulary. A read-only
     projection of the audit trail -- it authorizes and moves nothing."""
 
-    protocol_version: str = "AP2/x402-draft"
+    protocol_version: str = "grabitAI-draft"
     session_id: str
     mandate_id: str | None = None  # delegated policy id
     authority: MandateAuthority

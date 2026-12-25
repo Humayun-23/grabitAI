@@ -287,7 +287,7 @@
     if ((s.includes("policy") || s.includes("reserv")) && status !== "blocked" && status !== "failed") return "policy-ok";
     if (s.includes("mandate_inv")) return "blocked";
     if (s.includes("mandate_ver")) return "policy-ok";
-    if (s.includes("razorpay") || s.includes("payment") || s.includes("order")) return "settlement";
+    if (s.includes("payment") || s.includes("order")) return "settlement";
     return "";
   }
 
@@ -384,7 +384,7 @@
   });
 
   // ---- optimizer arithmetic + machine mandate ------------------------------
-  const SETTLEMENT_STEPS = new Set(["razorpay_order_created", "order_confirmed", "payment_failed"]);
+  const SETTLEMENT_STEPS = new Set(["order_confirmed", "payment_failed"]);
 
   function mathBox(d) {
     const box = document.createElement("div");

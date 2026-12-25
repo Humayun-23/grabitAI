@@ -5,12 +5,11 @@ authority. `authorize()` evaluates a `DelegatedPolicy` against one action with
 pure, deterministic arithmetic (no I/O, no LLM) and returns an
 `AuthorizationResult` naming the specific rule that failed, if any.
 
-Module-boundary enforcement of "the LLM can't move money":
+Module-boundary enforcement of "the AI can't move money":
 - policy_engine imports NO payment module;
-- transaction_controller imports policy_engine (and, from Prompt 8,
-  razorpay_client);
+- transaction_controller imports policy_engine only;
 - app/services/ai_buyer.py and app/services/optimizer.py must never import
-  razorpay_client -- AGENTS.md hard architectural rule.
+  any payment module -- AGENTS.md hard architectural rule.
 """
 
 from datetime import UTC, datetime

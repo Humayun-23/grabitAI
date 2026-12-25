@@ -320,11 +320,10 @@ async def seed(session: AsyncSession) -> None:
     )
 
 
-# --- seeded Growth Console history ------------------------------------------------
+# --- seeded demo history ------------------------------------------------
 # Historical AI-buyer sessions so the console opens with real numbers instead of
 # honest zeros. Deliberately NOT called from seed(): conftest runs seed() before
-# every test and test_merchant_metrics.py computes exact aggregates from its own
-# orders. Plain rows only — audit_trail.log_event would publish to Redis and
+# every test. Plain rows only — audit_trail.log_event would publish to Redis and
 # allocate sequences through the live runtime's own session.
 
 _HISTORY_STEPS = (
@@ -335,7 +334,6 @@ _HISTORY_STEPS = (
     "mandate_verified",
     "policy_check",
     "inventory_reserved",
-    "razorpay_order_created",
 )
 
 HISTORY: list[dict[str, Any]] = [
@@ -398,8 +396,6 @@ def _history_audit_detail(step: str, order: OrderModel, searched: int, survivors
         return {"authorized": True}
     if step == "inventory_reserved":
         return {"variant_id": order.variant_id}
-    if step == "razorpay_order_created":
-        return {"razorpay_order_id": order.razorpay_order_id, "receipt": order.id}
     return {}
 
 
@@ -426,8 +422,6 @@ async def seed_history(session: AsyncSession) -> None:
                         amount=Decimal(str(spec["amount"])),
                         currency="INR",
                         status=spec["status"],
-                        razorpay_order_id=f"order_seed_{gateway_seq}",
-                        razorpay_payment_id=f"pay_seed_{gateway_seq}",
                         session_id=sid,
                         failure_reason=spec.get("failure_reason", ""),
                         created_at=created,
@@ -455,8 +449,6 @@ async def seed_history(session: AsyncSession) -> None:
                         "order_confirmed",
                         {
                             "order_id": primary.id,
-                            "razorpay_order_id": primary.razorpay_order_id,
-                            "razorpay_payment_id": primary.razorpay_payment_id,
                             "amount_inr": float(primary.amount),
                         },
                         "ok",

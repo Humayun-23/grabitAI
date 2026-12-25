@@ -72,24 +72,23 @@ class AuditSessionCounterModel(Base):
 
 
 class OrderModel(Base):
-    """One gated purchase attempt and its payment lifecycle.
+    """One gated purchase attempt and its lifecycle.
 
-    reserved -> awaiting_payment -> confirmed | failed.
+    reserved -> confirmed | failed.
     A failed order releases its reservation; stock only becomes a committed
-    sale on `confirmed`, which requires a signature-verified Razorpay event.
+    sale on `confirmed`. No payment provider is involved -- the order is
+    confirmed once the gate authorizes and inventory is reserved.
     """
 
     __tablename__ = "orders"
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # also the Razorpay receipt
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # also the receipt id
     policy_id: Mapped[str] = mapped_column(String(64))
     variant_id: Mapped[str] = mapped_column(String(64), index=True)
     product_id: Mapped[str] = mapped_column(String(64), index=True)
     amount: Mapped[float] = mapped_column(Numeric(12, 2))
     currency: Mapped[str] = mapped_column(String(8), default="INR")
     status: Mapped[str] = mapped_column(String(24), index=True)
-    razorpay_order_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
-    razorpay_payment_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     session_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     failure_reason: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -21,7 +21,7 @@ asked. See PROJECT_CONTEXT.md Section 18 for the full scope cut.
 
 Python 3.11+, FastAPI, SQLAlchemy 2.0 (async, asyncpg), Pydantic v2,
 PostgreSQL, Redis, Docker Compose, Alembic for migrations, pytest, ruff.
-Razorpay Python SDK in test mode.
+Anthropic Python SDK in test mode.
 
 ## Commands
 
@@ -36,16 +36,15 @@ Python commands run from `backend/`; `docker-compose.yml` lives at the repo root
 ## Hard architectural rule — do not violate
 
 `app/services/ai_buyer.py`, `app/services/intent_extraction.py`, and
-`app/services/optimizer.py` must NEVER import `app/services/razorpay_client.py`
-or call it directly or indirectly. The only path to Razorpay is:
+`app/services/optimizer.py` must NEVER import any payment module or call it
+directly or indirectly. The only path to execution is:
 
 ```
 AI buyer/optimizer -> ProposedAction -> policy_engine.authorize()
                                       -> transaction_controller.execute()
-                                      -> razorpay_client
 ```
 
-This is a load-bearing part of the project's pitch ("the LLM can't move
+This is a load-bearing part of the project's pitch ("the AI can't move
 money because it's not even in its import graph"). If a task seems to need
 the AI buyer to touch payment logic directly, stop and flag it instead of
 finding a workaround.

@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.transaction import AuditEventModel, DelegatedPolicyModel
 from app.schemas.transaction import DelegatedPolicy, ProposedAction
-from app.services import mandate_signing, policy_engine, razorpay_client
+from app.services import mandate_signing, policy_engine
 from app.services.transaction_controller import execute
 
 MERCHANT = "m-techbazaar"
@@ -184,14 +184,6 @@ def test_valid_signature_all_existing_rules_still_fire() -> None:
 # --- end-to-end: the gate verifies the PERSISTED row, not the request -------------
 
 
-@pytest.fixture
-def fake_create_order(monkeypatch: pytest.MonkeyPatch):
-    async def _fake(amount, currency="INR", receipt_id="", session_id="default"):
-        return {"id": f"order_fake_{receipt_id[-12:]}", "status": "created", "amount": int(amount * 100)}
-
-    monkeypatch.setattr(razorpay_client, "create_order", _fake)
-
-
 async def insert_policy(session: AsyncSession, policy: DelegatedPolicy) -> None:
     session.add(
         DelegatedPolicyModel(
@@ -240,7 +232,7 @@ async def test_execute_with_tampered_row_blocks_and_audits_mandate_invalid(
 
 
 async def test_execute_happy_path_logs_mandate_verified_before_policy_check(
-    db_session: AsyncSession, fake_create_order: None
+    db_session: AsyncSession,
 ) -> None:
     policy = make_policy()
     await insert_policy(db_session, policy)
@@ -248,7 +240,7 @@ async def test_execute_happy_path_logs_mandate_verified_before_policy_check(
     result = await execute(make_action(), policy, session=db_session)
     await db_session.flush()
 
-    assert result.status == "awaiting_payment"
+    assert result.status == "confirmed"
     steps = await audit_steps(db_session)
     assert "mandate_verified" in steps
     assert steps.index("mandate_verified") < steps.index("policy_check")

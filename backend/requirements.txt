@@ -18,6 +18,3 @@ ruff>=0.8
 
 # LLM
 anthropic>=0.49
-
-# Payments
-razorpay>=1.4

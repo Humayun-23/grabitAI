@@ -73,17 +73,15 @@ class AuthorizationResult(BaseModel):
 
 
 class TransactionResult(BaseModel):
-    status: Literal["blocked", "out_of_stock", "failed", "reserved", "awaiting_payment"]
+    status: Literal["blocked", "out_of_stock", "failed", "confirmed"]
     authorization: AuthorizationResult
     message: str
-    order_id: str | None = None  # our order id == Razorpay receipt
-    razorpay_order_id: str | None = None  # handed to the Checkout widget
-    razorpay_key_id: str | None = None  # widget needs the public key id
+    order_id: str | None = None  # internal order id
     amount: float | None = None
 
     @property
     def ok(self) -> bool:
-        return self.status in {"reserved", "awaiting_payment"}
+        return self.status == "confirmed"
 
     @field_validator("message")
     @classmethod
@@ -93,7 +91,7 @@ class TransactionResult(BaseModel):
 
 
 class OrderUpdate(BaseModel):
-    """What a verified Razorpay event tells us about an order."""
+    """What an order event tells us about an order."""
 
-    razorpay_payment_id: str | None = None
+    payment_id: str | None = None
     failure_reason: str = ""
